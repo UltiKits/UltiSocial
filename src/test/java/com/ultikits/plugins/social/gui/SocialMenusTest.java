@@ -6,6 +6,7 @@ import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.item.DataPatch;
+import com.ultikits.ultitools.item.ItemRenderer;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
@@ -44,6 +45,7 @@ class SocialMenusTest {
     @Autowired private SocialMenus menus;
     @Autowired private FriendService friends;
     @Autowired private Messages messages;
+    @Autowired private ItemRenderer itemRenderer;
     private ServerMock server;
     private PlayerMock viewer;
     private TestTime time;
@@ -68,8 +70,13 @@ class SocialMenusTest {
             BlacklistData.create(viewer.getUniqueId(), targetUuid, storedName));
         friends.clearCache(viewer.getUniqueId());
 
-        assertOfflineHead(menus.openFriends(viewer), targetUuid, storedName);
-        assertOfflineHead(menus.openBlacklist(viewer), targetUuid, storedName);
+        var friendSession = menus.openFriends(viewer);
+        assertOfflineHeadProfile(friendSession, targetUuid);
+        assertFriendHeadCustomName(friendSession, storedName);
+        var blockSession = menus.openBlacklist(viewer);
+        assertOfflineHeadProfile(blockSession, targetUuid);
+        assertThat(render(blockSession.current().item(GridSlot.ofIndex(0)).orElseThrow().icon().name()))
+            .isEqualTo("✖ " + storedName);
     }
 
     @Test
@@ -223,12 +230,31 @@ class SocialMenusTest {
         time.advanceTicks(1);
         var item = session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon();
         assertThat(viewer.getOpenInventory().getTopInventory().getItem(0).getType()).isEqualTo(Material.PLAYER_HEAD);
-        assertThat(render(item.name())).isEqualTo("★ Nickname (Target)");
+        assertFriendHeadCustomName(session, "★ Nickname (Target)");
         assertThat(item.lore().stream().map(this::render)).containsExactly("● Online",
             "World: " + target.getWorld().getName(), "Mode: Adventure",
             "Added: " + new java.text.SimpleDateFormat("yyyy-MM-dd").format(new java.util.Date(0)), "",
             "Left-click: Teleport to friend", "Right-click: Send private message", "Shift+Left-click: Remove from favorites",
             "Shift+Right-click: Remove friend");
+    }
+
+    @Test
+    void onlineHeadDisplaysFavoriteStarAfterToggleAndReopen() {
+        linkedTarget();
+        var session = menus.openFriends(viewer);
+        time.advanceTicks(1);
+        click(0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        time.advanceTicks(2);
+        assertFriendHeadCustomName(session, "★ Target");
+
+        viewer.closeInventory();
+        var reopened = menus.openFriends(viewer);
+        time.advanceTicks(1);
+        assertFriendHeadCustomName(reopened, "★ Target");
+
+        click(0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        time.advanceTicks(2);
+        assertFriendHeadCustomName(reopened, "Target");
     }
 
     @ParameterizedTest
@@ -432,11 +458,17 @@ class SocialMenusTest {
         return PlainTextComponentSerializer.plainText().serialize(messages.render(text, viewer));
     }
 
-    private void assertOfflineHead(GridSession session, UUID targetUuid, String storedName) {
+    private static void assertOfflineHeadProfile(GridSession session, UUID targetUuid) {
         var profile = menuHeadProfile(session);
         assertThat(profile.uuid()).isEqualTo(targetUuid);
         assertThat(profile.name()).isNull();
-        assertThat(render(session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon().name())).contains(storedName);
+    }
+
+    private void assertFriendHeadCustomName(GridSession session, String expected) {
+        var spec = session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon();
+        var customName = itemRenderer.render(spec, viewer).getData(DataComponentTypes.CUSTOM_NAME);
+        assertThat(customName).as("Paper player head custom name for %s", expected).isNotNull();
+        assertThat(PlainTextComponentSerializer.plainText().serialize(customName)).isEqualTo(expected);
     }
 
     private static ResolvableProfile menuHeadProfile(GridSession session) {

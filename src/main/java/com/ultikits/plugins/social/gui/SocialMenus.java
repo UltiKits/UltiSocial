@@ -155,9 +155,10 @@ public class SocialMenus {
             Text marker = entry.isFavorite() ? message("social.gui.favorite.star") : Text.plain("");
             Text suffix = nickname == null ? Text.plain("")
                 : message("social.gui.nickname", Arg.string("player", entry.getFriendName()));
+            Text displayName = message("social.gui.friend.name", Arg.component("player", name),
+                Arg.text("favorite", marker), Arg.text("nickname", suffix));
             ItemSpec.Builder item = head(uuid, target)
-                .name(message("social.gui.friend.name", Arg.component("player", name),
-                    Arg.text("favorite", marker), Arg.text("nickname", suffix)))
+                .data(DataComponentTypes.CUSTOM_NAME, messages.render(displayName, viewer))
                 .addLore(message(online ? "social.status.online" : "social.status.offline"));
             if (target != null) {
                 item.addLore(message("social.gui.world", Arg.string("world", target.getWorld().getName())));
