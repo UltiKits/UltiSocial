@@ -48,11 +48,15 @@ public class FriendshipData extends BaseDataEntity<String> {
      * Create a new friendship.
      */
     public static FriendshipData create(UUID playerUuid, UUID friendUuid, String friendName) {
+        return create(playerUuid, friendUuid, friendName, System.currentTimeMillis());
+    }
+
+    public static FriendshipData create(UUID playerUuid, UUID friendUuid, String friendName, long createdTime) {
         return FriendshipData.builder()
             .playerUuid(playerUuid.toString())
             .friendUuid(friendUuid.toString())
             .friendName(friendName)
-            .createdTime(System.currentTimeMillis())
+            .createdTime(createdTime)
             .favorite(false)
             .build();
     }

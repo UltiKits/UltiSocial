@@ -6,11 +6,16 @@ import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.beans.BeanOverrides;
+import com.ultikits.ultitools.testkit.beans.ConfigureTestBeans;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import org.bukkit.Material;
@@ -39,6 +44,11 @@ class FriendCommandTest {
     private PlayerMock player;
     private PlayerMock target;
     private TestTime time;
+
+    @ConfigureTestBeans
+    static void freezeClock(BeanOverrides beans) {
+        beans.replace(UltiSocial.class, Clock.class, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    }
 
     @BeforeEach
     void prepare(ServerMock server) {
@@ -173,7 +183,7 @@ class FriendCommandTest {
         target.teleport(target.getLocation().add(8, 0, 0));
         var landed = player.getLocation();
         run(player, "tp Target");
-        reply(player, "social.tp.cooldown", number("seconds", friends.getRemainingCooldown(player.getUniqueId())));
+        reply(player, "social.tp.cooldown", number("seconds", 30));
         time.advanceTicks(2);
         assertThat(player.getLocation()).isEqualTo(landed);
     }

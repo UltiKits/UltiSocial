@@ -19,6 +19,7 @@ import com.ultikits.ultitools.text.Messages;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -36,6 +37,9 @@ public class FriendService {
 
     @Autowired
     private SocialConfig config;
+
+    @Autowired
+    private Clock clock;
 
     private DataOperator<FriendshipData> dataOperator;
     private DataOperator<BlacklistData> blacklistDataOperator;
@@ -69,8 +73,9 @@ public class FriendService {
      */
     @Scheduled(period = 1200, async = true)  // Every minute (60 seconds * 20 ticks)
     public void cleanupExpiredRequests() {
+        long now = clock.millis();
         for (List<FriendRequest> requests : pendingRequests.values()) {
-            requests.removeIf(req -> req.isExpired(config.getRequestTimeout()));
+            requests.removeIf(req -> req.isExpired(config.getRequestTimeout(), now));
         }
     }
     
@@ -123,7 +128,7 @@ public class FriendService {
         }
         
         // Add request
-        requests.add(FriendRequest.create(senderUuid, sender.getName(), receiverUuid));
+        requests.add(FriendRequest.create(senderUuid, sender.getName(), receiverUuid, clock.millis()));
         
         messages.send(sender, ConfigTextDefaults.REQUEST_SENT_MESSAGE.player(
             messages, config.getRequestSentMessage(), receiver.getName()));
@@ -154,7 +159,7 @@ public class FriendService {
             }
         }
         
-        if (request == null || request.isExpired(config.getRequestTimeout())) {
+        if (request == null || request.isExpired(config.getRequestTimeout(), clock.millis())) {
             messages.send(receiver, messages.key("social.request.expired"));
             return false;
         }
@@ -226,7 +231,7 @@ public class FriendService {
      * Add a friend to database.
      */
     private void addFriend(UUID playerUuid, UUID friendUuid, String friendName) {
-        FriendshipData friendship = FriendshipData.create(playerUuid, friendUuid, friendName);
+        FriendshipData friendship = FriendshipData.create(playerUuid, friendUuid, friendName, clock.millis());
         dataOperator.insert(friendship);
     }
     
@@ -386,7 +391,8 @@ public class FriendService {
         }
         
         // Filter out expired
-        requests.removeIf(req -> req.isExpired(config.getRequestTimeout()));
+        long now = clock.millis();
+        requests.removeIf(req -> req.isExpired(config.getRequestTimeout(), now));
         return requests;
     }
     
@@ -439,7 +445,7 @@ public class FriendService {
      * Check teleport cooldown.
      */
     public boolean canTeleport(UUID playerUuid) {
-        return lastTeleportStillCooling(playerUuid) == null;
+        return lastTeleportStillCooling(playerUuid, clock.millis()) == null;
     }
     
     /**
@@ -450,7 +456,7 @@ public class FriendService {
      * {@code tp_to_friend.cooldown} and reloading makes it count again, as it always did.
      */
     public void setTpCooldown(UUID playerUuid) {
-        long now = System.currentTimeMillis();
+        long now = clock.millis();
         tpCooldowns.values().removeIf(lastTp -> now - lastTp > LONGEST_COOLDOWN_MILLIS);
         tpCooldowns.put(playerUuid, now);
     }
@@ -462,11 +468,12 @@ public class FriendService {
      * Get remaining cooldown in seconds.
      */
     public int getRemainingCooldown(UUID playerUuid) {
-        Long lastTp = lastTeleportStillCooling(playerUuid);
+        long now = clock.millis();
+        Long lastTp = lastTeleportStillCooling(playerUuid, now);
         if (lastTp == null) {
             return 0;
         }
-        long remaining = (config.getTpCooldown() * 1000L) - (System.currentTimeMillis() - lastTp);
+        long remaining = (config.getTpCooldown() * 1000L) - (now - lastTp);
         return Math.max(0, (int) (remaining / 1000));
     }
 
@@ -475,12 +482,12 @@ public class FriendService {
      * that no allowed cooldown could reach is dropped when it is read; one merely past the current
      * cooldown is kept, since a raised cooldown makes it count again.
      */
-    private Long lastTeleportStillCooling(UUID playerUuid) {
+    private Long lastTeleportStillCooling(UUID playerUuid, long now) {
         Long lastTp = tpCooldowns.get(playerUuid);
         if (lastTp == null) {
             return null;
         }
-        long elapsed = System.currentTimeMillis() - lastTp;
+        long elapsed = now - lastTp;
         if (elapsed > LONGEST_COOLDOWN_MILLIS) {
             tpCooldowns.remove(playerUuid, lastTp);
             return null;
@@ -530,7 +537,7 @@ public class FriendService {
         removeFriendByUuid(blockerUuid, blockedUuid);
         
         // Create blacklist entry
-        BlacklistData blacklist = BlacklistData.create(blockerUuid, blockedUuid, blockedName, reason);
+        BlacklistData blacklist = BlacklistData.create(blockerUuid, blockedUuid, blockedName, reason, clock.millis());
         blacklistDataOperator.insert(blacklist);
         
         // Clear cache

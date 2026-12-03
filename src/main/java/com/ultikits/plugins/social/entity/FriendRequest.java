@@ -24,13 +24,21 @@ public class FriendRequest {
      * Check if request has expired.
      */
     public boolean isExpired(int timeoutSeconds) {
-        return System.currentTimeMillis() - timestamp > timeoutSeconds * 1000L;
+        return isExpired(timeoutSeconds, System.currentTimeMillis());
+    }
+
+    public boolean isExpired(int timeoutSeconds, long now) {
+        return now - timestamp > timeoutSeconds * 1000L;
     }
     
     /**
      * Create a new friend request.
      */
     public static FriendRequest create(UUID sender, String senderName, UUID receiver) {
-        return new FriendRequest(sender, senderName, receiver, System.currentTimeMillis());
+        return create(sender, senderName, receiver, System.currentTimeMillis());
+    }
+
+    public static FriendRequest create(UUID sender, String senderName, UUID receiver, long timestamp) {
+        return new FriendRequest(sender, senderName, receiver, timestamp);
     }
 }

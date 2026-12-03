@@ -23,7 +23,12 @@ import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
 
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.*;
@@ -36,6 +41,7 @@ import static org.mockito.Mockito.*;
 @UltiToolsTest(UltiSocial.class)
 @DisplayName("FriendService Tests")
 class FriendServiceTest {
+    private static final Clock CLOCK = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
 
     private FriendService service;
     private SocialConfig config;
@@ -101,6 +107,7 @@ class FriendServiceTest {
         setField(service, "plugin", module);
         setField(service, "config", config);
         setField(service, "messages", messages);
+        setField(service, "clock", CLOCK);
         setField(service, "dataOperator", friendDataOperator);
         setField(service, "blacklistDataOperator", blacklistDataOperator);
 
@@ -314,7 +321,7 @@ class FriendServiceTest {
                     playerUuid,
                     "TestPlayer",
                     friendUuid,
-                    System.currentTimeMillis() - 120000 // 2 minutes ago
+                    CLOCK.millis() - 120_000
             );
             Map<UUID, List<FriendRequest>> requests = new ConcurrentHashMapWrapper<>();
             requests.put(friendUuid, new ArrayList<>(Collections.singletonList(expiredRequest)));
@@ -755,7 +762,7 @@ class FriendServiceTest {
         void filterExpiredRequests() {
             FriendRequest expired = new FriendRequest(
                     friendUuid, "TestFriend", playerUuid,
-                    System.currentTimeMillis() - 120000 // 2 minutes ago, timeout is 60s
+                    CLOCK.millis() - 120_000
             );
             Map<UUID, List<FriendRequest>> requests = new java.util.concurrent.ConcurrentHashMap<>();
             requests.put(playerUuid, new ArrayList<>(Collections.singletonList(expired)));
@@ -833,7 +840,7 @@ class FriendServiceTest {
 
             int remaining = service.getRemainingCooldown(playerUuid);
 
-            assertThat(remaining).isGreaterThan(0).isLessThanOrEqualTo(30);
+            assertThat(remaining).isEqualTo(30);
         }
 
         @Test
@@ -1493,11 +1500,11 @@ class FriendServiceTest {
         @DisplayName("Should remove expired requests")
         void removeExpiredRequests() throws Exception {
             // Add a valid and an expired request
-            FriendRequest valid = FriendRequest.create(
-                    UUID.randomUUID(), "ValidSender", playerUuid);
+            FriendRequest valid = new FriendRequest(
+                    UUID.randomUUID(), "ValidSender", playerUuid, CLOCK.millis());
             FriendRequest expired = new FriendRequest(
                     UUID.randomUUID(), "ExpiredSender", playerUuid,
-                    System.currentTimeMillis() - 120000);
+                    CLOCK.millis() - 120_000);
 
             Map<UUID, List<FriendRequest>> requests = new java.util.concurrent.ConcurrentHashMap<>();
             requests.put(playerUuid, new ArrayList<>(Arrays.asList(valid, expired)));
@@ -1557,33 +1564,34 @@ class FriendServiceTest {
             config.setTpCooldown(30);
             UUID ancient = UUID.randomUUID();
             UUID recent = UUID.randomUUID();
-            table().put(ancient, System.currentTimeMillis() - 3_601_000L);
-            table().put(recent, System.currentTimeMillis() - 31_000L);
+            table().put(ancient, CLOCK.millis() - 3_601_000L);
+            table().put(recent, CLOCK.millis() - 31_000L);
 
             service.setTpCooldown(playerUuid);
 
             assertThat(table()).containsOnlyKeys(recent, playerUuid);
+            assertThat(table()).containsEntry(playerUuid, CLOCK.millis());
         }
 
         @Test
         @DisplayName("an entry past the current cooldown still counts again after the cooldown is raised")
         void raisingTheCooldownStillCountsARecentTeleport() throws Exception {
             config.setTpCooldown(30);
-            table().put(playerUuid, System.currentTimeMillis() - 31_000L);
+            table().put(playerUuid, CLOCK.millis() - 31_000L);
             assertThat(service.canTeleport(playerUuid)).isTrue();
 
             // the operator raises tp_to_friend.cooldown and reloads
             config.setTpCooldown(60);
 
             assertThat(service.canTeleport(playerUuid)).isFalse();
-            assertThat(service.getRemainingCooldown(playerUuid)).isBetween(28, 29);
+            assertThat(service.getRemainingCooldown(playerUuid)).isEqualTo(29);
         }
 
         @Test
         @DisplayName("reading an entry older than the longest allowed cooldown drops it")
         void readingAnUnreachableEntryDropsIt() throws Exception {
             config.setTpCooldown(30);
-            table().put(playerUuid, System.currentTimeMillis() - 3_601_000L);
+            table().put(playerUuid, CLOCK.millis() - 3_601_000L);
 
             assertThat(service.canTeleport(playerUuid)).isTrue();
             assertThat(table()).doesNotContainKey(playerUuid);
@@ -1593,11 +1601,21 @@ class FriendServiceTest {
         @DisplayName("an entry still cooling down stays and still blocks the teleport")
         void coolingEntryStays() throws Exception {
             config.setTpCooldown(30);
-            table().put(playerUuid, System.currentTimeMillis() - 5_000L);
+            table().put(playerUuid, CLOCK.millis() - 5_000L);
 
             assertThat(service.canTeleport(playerUuid)).isFalse();
-            assertThat(service.getRemainingCooldown(playerUuid)).isBetween(24, 25);
+            assertThat(service.getRemainingCooldown(playerUuid)).isEqualTo(25);
             assertThat(table()).containsKey(playerUuid);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"29001,29", "29999,29", "30000,30"})
+        void displayTruncatesRemainingMilliseconds(long remainingMillis, int displayedSeconds) throws Exception {
+            config.setTpCooldown(30);
+            table().put(playerUuid, CLOCK.millis() - (30_000L - remainingMillis));
+
+            assertThat(service.canTeleport(playerUuid)).isFalse();
+            assertThat(service.getRemainingCooldown(playerUuid)).isEqualTo(displayedSeconds);
         }
     }
 }

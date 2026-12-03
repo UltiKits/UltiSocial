@@ -79,11 +79,16 @@ public class BlacklistData extends BaseDataEntity<String> {
      * @return new BlacklistData instance
      */
     public static BlacklistData create(UUID playerUuid, UUID blockedUuid, String blockedName, String reason) {
+        return create(playerUuid, blockedUuid, blockedName, reason, System.currentTimeMillis());
+    }
+
+    public static BlacklistData create(UUID playerUuid, UUID blockedUuid, String blockedName, String reason,
+                                       long createdTime) {
         return BlacklistData.builder()
             .playerUuid(playerUuid.toString())
             .blockedUuid(blockedUuid.toString())
             .blockedName(blockedName)
-            .createdTime(System.currentTimeMillis())
+            .createdTime(createdTime)
             .reason(reason)
             .build();
     }

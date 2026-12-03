@@ -8,6 +8,8 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.item.DataPatch;
 import com.ultikits.ultitools.item.ItemRenderer;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.beans.BeanOverrides;
+import com.ultikits.ultitools.testkit.beans.ConfigureTestBeans;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
 import com.ultikits.ultitools.testkit.time.TestTime;
@@ -31,9 +33,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.UUID;
 
+import static com.ultikits.ultitools.text.Arg.number;
 import static com.ultikits.ultitools.text.Arg.string;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,6 +55,11 @@ class SocialMenusTest {
     private ServerMock server;
     private PlayerMock viewer;
     private TestTime time;
+
+    @ConfigureTestBeans
+    static void freezeClock(BeanOverrides beans) {
+        beans.replace(UltiSocial.class, Clock.class, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    }
 
     @BeforeEach
     void prepare(ServerMock server) {
@@ -356,7 +367,7 @@ class SocialMenusTest {
             assertThat(session.isOpen()).isTrue();
             if (enabled) {
                 new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.cooldown"),
-                    com.ultikits.ultitools.text.Arg.number("seconds", friends.getRemainingCooldown(viewer.getUniqueId())));
+                    number("seconds", 30));
             } else {
                 assertThat(friends.canTeleport(viewer.getUniqueId())).isTrue();
             }
