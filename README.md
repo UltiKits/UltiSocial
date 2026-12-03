@@ -1,6 +1,6 @@
 # UltiSocial - Minecraft 好友系统插件
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-6.3.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 
 UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统插件，提供完整的好友管理、私聊、传送和黑名单功能。
 
@@ -27,7 +27,7 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 
 ## 📦 安装
 
-1. 下载 UltiTools-API 核心插件，版本需为 6.3.0 或更高。本模块声明 `api-version: 630`，更早的框架会拒绝加载它
+1. 使用 Paper 26.3 与 Java 25，并安装 UltiTools-API 7.1.0 或更高版本。本模块声明 `api-version: 710`，更早的框架会拒绝加载它
 2. 将 `UltiSocial.jar` 放入 `plugins/UltiTools/plugins/` 目录
 3. 重启服务器以加载模块（`/ul reload` 只重新读取配置，不会加载新的模块 jar）
 
@@ -101,7 +101,7 @@ tp_to_friend:
 
 # The friend-list title and the messages below are written in the server's language at start-up
 # while they still hold built-in text; a value you edit is kept.
-# 好友列表标题和以下消息在仍为内置文本时，会在启动时按服务器语言写入；你改过的值会保留。
+# 与 6.x 出厂文案相同的标题和消息按收件人语言显示，不回写配置；你改过的值会保留。
 gui_title: "&6好友列表 &7({COUNT}/{MAX})"
 messages:
   friend_added: "&a你和 {PLAYER} 成为了好友！"
@@ -283,19 +283,9 @@ teleportService.teleport(player, targetPlayer.getLocation());
 
 ## 🌐 多语言支持
 
-语言文件位于 `lang/` 目录：
-- `zh.yml` - 简体中文
-- `en.yml` - English
+模块内置简体中文与英语。在 `plugins/UltiTools/config.yml` 中设 `language: auto` 可按玩家客户端语言显示；也可用 `language: zh` 或 `language: en` 固定语言。控制台与配置注释使用 `fallback-language`；`social.yml` 中匹配任一语言出厂值的标题和消息按收件人的语言显示，不会被模块写回配置。改框架语言后执行 `/ul reload`。
 
-### 自定义消息或添加新语言
-
-官方语言文件（`zh.yml`、`en.yml`）归 UltiTools 所有：直接修改的官方文件会在下次启动或模块重载时恢复为本版本自带的内容，修改过的文件保留为 `.bak`。要自定义或翻译：
-
-1. 在同一 `lang/` 目录中，把官方文件复制为以其语言代码加连字符开头的新文件（例如把 `en.yml` 复制为 `en-ja.yml`）
-2. 修改或翻译副本中的文本；副本中缺少的条目使用文件名开头那种官方语言（此例为 `en`）的文本
-3. 在 `plugins/UltiTools/config.yml` 中设置 `language: en-ja`。这是整个服务器唯一的语言设置，不按玩家客户端区分；没有该文件的其他模块使用各自的官方 `en` 文件
-
-文件名不以官方语言代码加连字符开头时（例如 `ja.yml`），副本仍会被读取，但其中缺少的条目显示英文，并记录一条警告（UltiKits/UltiTools-Reborn#616）。
+旧 `lang/` 修改不会自动导入。按[迁移对照表](docs/migration-6x-to-7x.md)将自定义值抄到 `plugins/UltiTools/pluginConfig/UltiSocial/messages/<locale>.yml`，改为 MiniMessage 与命名参数，再执行 `/ul reload UltiSocial`。`config/social.yml` 现有自定义标题和消息继续使用 `&` 颜色码与 `{PLAYER}` 等占位符，无须改写。升级前备份模块数据；7.x 写入的物品数据不能用 6.x 读取，回滚时还原升级前的备份。
 
 ## ⚠️ Known limitations / 已知限制
 
@@ -309,7 +299,7 @@ Operators running several servers on one database need do nothing; if a removal 
 
 ### 未发布 / Unreleased
 
-- 需要 UltiTools-API 6.3.0 或更高版本（`api-version: 630`）
+- 需要 UltiTools-API 7.1.0 或更高版本（`api-version: 710`）
 
 ### v1.0.0 (2026-02-15)
 
@@ -327,7 +317,7 @@ Operators running several servers on one database need do nothing; if a removal 
 - 🔧 命令支持 Tab 补全
 - 🔧 中英文语言文件（`zh.yml`、`en.yml`）
 
-#### 基于 UltiTools-API v6.2.0
+#### 基于 UltiTools-API
 
 - 🚀 **Query DSL**: 数据库查询使用 `dataOperator.query().where().eq()`
 - 🚀 **@Scheduled 定时任务**: 好友请求过期清理使用 `@Scheduled(period = 1200, async = true)`，无需手动取消

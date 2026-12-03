@@ -1,247 +1,248 @@
 package com.ultikits.plugins.social.listener;
 
-import com.ultikits.plugins.social.UltiSocialTestHelper;
+import com.ultikits.plugins.social.UltiSocial;
 import com.ultikits.plugins.social.config.SocialConfig;
-import com.ultikits.plugins.social.i18n.SocialSeams;
+import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.service.FriendService;
-import com.ultikits.ultitools.services.NotificationService;
-import org.bukkit.World;
-import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.config.ConfigOverride;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Messages;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
+import net.kyori.adventure.text.Component;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockbukkit.mockbukkit.world.WorldMock;
 
-import java.lang.reflect.Method;
-import java.util.Arrays;
-import java.util.UUID;
-
+import static com.ultikits.ultitools.text.Arg.string;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
-/** Regression for #21: discover the Bukkit handler, not a test-only notification method. */
+@UltiToolsTest(value = UltiSocial.class, config = @ConfigOverride(module = UltiSocial.class,
+    entity = SocialConfig.class, key = "notifications.friend_world_change.enabled", value = "true"))
 class FriendWorldNotificationTest {
-    private SocialListener listener;
-    private FriendService service;
-    private SocialConfig config;
-    private NotificationService notifications;
-    private Player arrival;
-    private Player friend;
-    private World destination;
+    @Autowired private UltiSocial module;
+    @Autowired private SocialListener listener;
+    @Autowired private FriendService service;
+    @Autowired private SocialConfig config;
+    @Autowired private Messages messages;
+    private final AtomicLong now = new AtomicLong(-100);
+    private ServerMock server;
+    private PlayerMock arrival;
+    private PlayerMock friend;
+    private WorldMock destination;
+    private WorldMock origin;
+    private Plugin framework;
 
     @BeforeEach
-    void setUp() throws Exception {
-        UltiSocialTestHelper.setUp();
-        listener = new SocialListener();
-        service = mock(FriendService.class);
-        config = new SocialConfig("config/social.yml");
-        notifications = mock(NotificationService.class);
-        UltiSocialTestHelper.setField(listener, "friendService", service);
-        UltiSocialTestHelper.setField(listener, "notificationService", notifications);
-        when(service.getConfig()).thenReturn(config);
-        SocialSeams.speak(service, "en");
-        destination = mock(World.class);
-        when(destination.getName()).thenReturn("survival");
+    void prepare(ServerMock server) throws Exception {
+        this.server = server;
+        framework = server.getPluginManager().getPlugin("UltiTools");
+        config.setNotifyFriendWorldChange(true);
+        config.setFriendWorldChangeCooldown(30);
+        config.setNotifyFriendOnline(true);
+        config.setNotifyFriendOffline(true);
+        setListenerField(listener, "nanoTime", (LongSupplier) now::get);
+        origin = server.addSimpleWorld("origin-" + UUID.randomUUID());
+        destination = server.addSimpleWorld("survival-" + UUID.randomUUID());
         arrival = player("Arriving", destination);
         friend = player("Friend", destination);
-        when(friend.canSee(arrival)).thenReturn(true);
-        when(service.areFriends(any(), any())).thenReturn(true);
-        doReturn(Arrays.asList(arrival, friend))
-                .when(UltiSocialTestHelper.getMockServer()).getOnlinePlayers();
+        link(arrival, friend);
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        UltiSocialTestHelper.tearDown();
+    void disconnectPlayers() {
+        for (var online : java.util.List.copyOf(server.getOnlinePlayers())) {
+            ((PlayerMock) online).disconnect();
+        }
     }
 
-    private Player player(String name, World world) {
-        Player player = mock(Player.class);
-        when(player.getName()).thenReturn(name);
-        when(player.getUniqueId()).thenReturn(UUID.randomUUID());
-        when(player.getWorld()).thenReturn(world);
+    private PlayerMock player(String name, WorldMock world) {
+        PlayerMock player = server.addPlayer(name);
+        player.setLocale(Locale.US);
+        player.teleport(world.getSpawnLocation());
+        drain(player);
         return player;
     }
 
-    private Method worldHandler() {
-        Method[] handlers = Arrays.stream(SocialListener.class.getMethods())
-                .filter(m -> m.isAnnotationPresent(EventHandler.class))
-                .filter(m -> Arrays.equals(m.getParameterTypes(), new Class<?>[]{PlayerChangedWorldEvent.class}))
-                .toArray(Method[]::new);
-        assertThat(handlers).as("one real world-change Bukkit handler for #21").hasSize(1);
-        return handlers[0];
+    private void link(PlayerMock first, PlayerMock second) {
+        assertThat(service.sendRequest(first, second)).isTrue();
+        assertThat(service.acceptRequest(second, first.getName())).isTrue();
+        drain(first);
+        drain(second);
+    }
+
+    private void changeWorld() {
+        server.getPluginManager().callEvent(new PlayerChangedWorldEvent(arrival, origin));
     }
 
     @Test
-    void registersWorldChangeHandler() {
-        worldHandler();
-    }
-
-    private final java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(-100);
-
-    private void enable() throws Exception {
-        config.setNotifyFriendWorldChange(true);
-        UltiSocialTestHelper.setField(listener, "nanoTime", (java.util.function.LongSupplier) now::get);
-    }
-
-    private void changeWorld() throws Exception {
-        worldHandler().invoke(listener, new PlayerChangedWorldEvent(arrival, mock(World.class)));
+    void defaultDisabledAndThirtySecondCooldown() {
+        SocialConfig defaults = new SocialConfig("unused.yml");
+        assertThat(defaults.isNotifyFriendWorldChange()).isFalse();
+        assertThat(defaults.getFriendWorldChangeCooldown()).isEqualTo(30);
+        config.setNotifyFriendWorldChange(false);
+        changeWorld();
+        assertThat(friend.nextComponentMessage()).isNull();
     }
 
     @Test
-    void defaultDisabledAndThirtySecondCooldown() throws Exception {
-        assertThat(config.isNotifyFriendWorldChange()).isFalse();
-        assertThat(config.getFriendWorldChangeCooldown()).isEqualTo(30);
+    void registeredHandlerNotifiesOnlyFriendsInDestinationNeverSelfOrOtherWorld() {
+        PlayerMock stranger = player("Stranger", destination);
+        PlayerMock distant = player("Distant", origin);
+        PlayerMock second = player("Second", destination);
+        link(arrival, distant);
+        link(arrival, second);
         changeWorld();
-        verifyNoInteractions(notifications);
+        assertArrival(friend, arrival);
+        assertArrival(second, arrival);
+        assertThat(stranger.nextComponentMessage()).isNull();
+        assertThat(distant.nextComponentMessage()).isNull();
+        assertThat(arrival.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void respectsEitherDirectionBlockAndVisibility(boolean arrivingBlocks) {
+        var blockedRows = module.getDataOperator(BlacklistData.class);
+        var blocker = arrivingBlocks ? arrival : friend;
+        var blocked = arrivingBlocks ? friend : arrival;
+        blockedRows.insert(BlacklistData.create(
+            blocker.getUniqueId(), blocked.getUniqueId(), blocked.getName()));
+        service.clearCache(blocker.getUniqueId());
+        changeWorld();
+        assertThat(friend.nextComponentMessage()).isNull();
+        assertThat(service.removeFromBlacklist(blocker, blocked.getName())).isTrue();
+        friend.hidePlayer(framework, arrival);
+        changeWorld();
+        assertThat(friend.nextComponentMessage()).isNull();
+        friend.showPlayer(framework, arrival);
+        changeWorld();
+        assertArrival(friend, arrival);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void respectsExplicitDenialAndGrantForBothSides(boolean arrivingPermission) {
+        var player = arrivingPermission ? arrival : friend;
+        var attachment = player.addAttachment(framework, "ultisocial.notify.world", false);
+        changeWorld();
+        assertThat(friend.nextComponentMessage()).isNull();
+        attachment.setPermission("ultisocial.notify.world", true);
+        changeWorld();
+        assertArrival(friend, arrival);
     }
 
     @Test
-    void notifiesOnlyFriendsInDestinationNeverSelfOrOtherWorld() throws Exception {
-        enable();
-        Player stranger = player("Stranger", destination);
-        Player distant = player("Distant", mock(World.class));
-        Player secondFriend = player("Second", destination);
-        when(stranger.canSee(arrival)).thenReturn(true);
-        when(secondFriend.canSee(arrival)).thenReturn(true);
-        when(service.areFriends(stranger.getUniqueId(), arrival.getUniqueId())).thenReturn(false);
-        doReturn(Arrays.asList(arrival, friend, stranger, distant, secondFriend))
-                .when(UltiSocialTestHelper.getMockServer()).getOnlinePlayers();
+    void monotonicCooldownSpansWorldsAndSuppressedEventsDoNotExtendIt() {
         changeWorld();
-        verify(notifications).sendMessageNotification(friend, "§aYour friend Arriving entered your world (survival)!");
-        verify(notifications).sendMessageNotification(secondFriend, "§aYour friend Arriving entered your world (survival)!");
-        verifyNoMoreInteractions(notifications);
-    }
-
-    @Test
-    void respectsBidirectionalBlockCheckAndVisibility() throws Exception {
-        enable();
-        when(service.isBlocked(friend.getUniqueId(), arrival.getUniqueId())).thenReturn(true);
+        assertArrival(friend, arrival);
+        now.addAndGet(TimeUnit.SECONDS.toNanos(30) - 1);
+        arrival.teleport(origin.getSpawnLocation());
+        friend.teleport(origin.getSpawnLocation());
         changeWorld();
-        verifyNoInteractions(notifications);
-        when(service.isBlocked(friend.getUniqueId(), arrival.getUniqueId())).thenReturn(false);
-        when(friend.canSee(arrival)).thenReturn(false);
-        changeWorld();
-        verifyNoInteractions(notifications);
-        when(friend.canSee(arrival)).thenReturn(true);
-        changeWorld();
-        verify(notifications).sendMessageNotification(eq(friend), anyString());
-    }
-
-    @Test
-    void respectsExplicitRecipientDenialAndGrant() throws Exception {
-        enable();
-        when(friend.isPermissionSet("ultisocial.notify.world")).thenReturn(true);
-        when(friend.hasPermission("ultisocial.notify.world")).thenReturn(false);
-        changeWorld();
-        verifyNoInteractions(notifications);
-        when(friend.hasPermission("ultisocial.notify.world")).thenReturn(true);
-        changeWorld();
-        verify(notifications).sendMessageNotification(eq(friend), anyString());
-    }
-
-    @Test
-    void respectsExplicitArrivingPlayerDenialAndGrant() throws Exception {
-        enable();
-        when(arrival.isPermissionSet("ultisocial.notify.world")).thenReturn(true);
-        changeWorld();
-        verifyNoInteractions(notifications);
-        when(arrival.hasPermission("ultisocial.notify.world")).thenReturn(true);
-        changeWorld();
-        verify(notifications).sendMessageNotification(eq(friend), anyString());
-    }
-
-    @Test
-    void usesMonotonicCooldownAcrossWorldsWithoutExtendingOnSuppressedEvents() throws Exception {
-        enable();
-        changeWorld();
-        World other = mock(World.class);
-        when(other.getName()).thenReturn("lobby");
-        when(arrival.getWorld()).thenReturn(other);
-        when(friend.getWorld()).thenReturn(other);
-        now.addAndGet(java.util.concurrent.TimeUnit.SECONDS.toNanos(30) - 1);
-        changeWorld();
-        verify(notifications, times(1)).sendMessageNotification(eq(friend), anyString());
+        assertThat(friend.nextComponentMessage()).isNull();
         now.incrementAndGet();
         changeWorld();
-        verify(notifications, times(2)).sendMessageNotification(eq(friend), anyString());
-        verify(notifications).sendMessageNotification(friend, "§aYour friend Arriving entered your world (lobby)!");
+        assertArrival(friend, arrival);
     }
 
     @Test
-    void emptyAudienceDoesNotConsumeCooldown() throws Exception {
-        enable();
-        when(service.areFriends(any(), any())).thenReturn(false);
+    void emptyAudienceDoesNotConsumeCooldown() {
+        friend.hidePlayer(framework, arrival);
         changeWorld();
-        verifyNoInteractions(notifications);
-        when(service.areFriends(any(), any())).thenReturn(true);
+        assertThat(friend.nextComponentMessage()).isNull();
+        friend.showPlayer(framework, arrival);
         changeWorld();
-        verify(notifications).sendMessageNotification(eq(friend), anyString());
+        assertArrival(friend, arrival);
     }
 
     @Test
-    void zeroCooldownAndLiveToggleApplyImmediately() throws Exception {
-        enable();
+    void zeroCooldownAndLiveToggleApplyImmediately() {
         changeWorld();
+        assertArrival(friend, arrival);
         config.setNotifyFriendWorldChange(false);
-        now.addAndGet(java.util.concurrent.TimeUnit.SECONDS.toNanos(30));
+        now.addAndGet(TimeUnit.SECONDS.toNanos(30));
         changeWorld();
-        verify(notifications, times(1)).sendMessageNotification(eq(friend), anyString());
+        assertThat(friend.nextComponentMessage()).isNull();
         config.setNotifyFriendWorldChange(true);
         config.setFriendWorldChangeCooldown(0);
         changeWorld();
+        assertArrival(friend, arrival);
         changeWorld();
-        verify(notifications, times(3)).sendMessageNotification(eq(friend), anyString());
+        assertArrival(friend, arrival);
     }
 
     @Test
-    void quitClearsThrottleEvenWhenOfflineNoticesDisabled() throws Exception {
-        enable();
+    void quitClearsThrottleEvenWhenOfflineNoticesDisabled() {
         config.setNotifyFriendOffline(false);
         changeWorld();
-        listener.onPlayerQuit(new org.bukkit.event.player.PlayerQuitEvent(arrival, "quit"));
+        assertArrival(friend, arrival);
+        server.getPluginManager().callEvent(new PlayerQuitEvent(arrival, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED));
+        assertThat(friend.nextComponentMessage()).isNull();
         changeWorld();
-        verify(notifications, times(2)).sendMessageNotification(eq(friend), anyString());
-        verify(service).clearCache(arrival.getUniqueId());
+        assertArrival(friend, arrival);
     }
 
     @Test
-    void eachArrivingPlayerHasIndependentCooldown() throws Exception {
-        enable();
+    void eachArrivingPlayerHasIndependentCooldown() {
+        PlayerMock second = player("Second", destination);
+        link(second, friend);
         changeWorld();
-        Player second = player("Second", destination);
-        when(friend.canSee(second)).thenReturn(true);
-        when(arrival.canSee(second)).thenReturn(false);
-        worldHandler().invoke(listener, new PlayerChangedWorldEvent(second, mock(World.class)));
-        verify(notifications, times(2)).sendMessageNotification(eq(friend), anyString());
+        assertArrival(friend, arrival);
+        server.getPluginManager().callEvent(new PlayerChangedWorldEvent(second, origin));
+        assertArrival(friend, second);
     }
 
     @Test
-    void loginDoesNotSendWorldArrivalNotification() throws Exception {
-        enable();
+    void loginDoesNotSendWorldArrivalNotification() {
         config.setNotifyFriendOnline(false);
-        listener.onPlayerJoin(new org.bukkit.event.player.PlayerJoinEvent(arrival, "join"));
-        verifyNoInteractions(notifications);
+        server.getPluginManager().callEvent(new PlayerJoinEvent(arrival, Component.empty()));
+        assertThat(friend.nextComponentMessage()).isNull();
     }
 
     @Test
-    void fallsBackToChatInChineseWithSinglePassPlaceholders() throws Exception {
-        enable();
-        UltiSocialTestHelper.setField(listener, "notificationService", null);
-        SocialSeams.speak(service, "zh");
-        when(destination.getName()).thenReturn("&a{PLAYER}");
-        changeWorld();
-        verify(friend).sendMessage("§a你的好友 Arriving 进入了你所在的世界（&a{PLAYER}）！");
-        verifyNoInteractions(notifications);
+    void fallsBackToChatAndDoesNotExpandLegacyCodesOrPlaceholdersInWorldName() throws Exception {
+        SocialListener fallback = new SocialListener();
+        setListenerField(fallback, "friendService", service);
+        setListenerField(fallback, "messages", messages);
+        friend.setLocale(Locale.SIMPLIFIED_CHINESE);
+        var literal = server.addSimpleWorld("&a{PLAYER}");
+        arrival.teleport(literal.getSpawnLocation());
+        friend.teleport(literal.getSpawnLocation());
+        drain(friend);
+        fallback.onPlayerChangedWorld(new PlayerChangedWorldEvent(arrival, destination));
+        assertArrival(friend, arrival);
     }
 
-    @Test
-    void freshConfigDeclaresOptInAndCooldown() {
-        assertThat(Arrays.stream(SocialConfig.class.getDeclaredFields())
-                .map(f -> f.getAnnotation(com.ultikits.ultitools.annotations.ConfigEntry.class))
-                .filter(java.util.Objects::nonNull).map(e -> e.path()))
-                .contains("notifications.friend_world_change.enabled", "notifications.friend_world_change.cooldown");
+    private void assertArrival(PlayerMock recipient, PlayerMock who) {
+        new MessageAssertions(messages).assertMessage(recipient, messages.key("social.friend.world.changed"),
+            string("player", who.getName()), string("world", who.getWorld().getName()));
+        assertThat(recipient.nextComponentMessage()).isNull();
+    }
+
+    private static void drain(PlayerMock player) {
+        while (player.nextComponentMessage() != null) {
+            continue;
+        }
+    }
+
+    private static void setListenerField(SocialListener listener, String name, Object value) throws Exception {
+        var field = SocialListener.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(listener, value);
     }
 }

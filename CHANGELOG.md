@@ -7,6 +7,23 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- UltiSocial 3.0 requires UltiTools-API 7.1.0 (`api-version: 710`) on Paper 26.3 and Java 25.
+- Friend and blacklist screens now use framework-managed Grid menus. While a menu is open, players
+  can rearrange their own items below it. A double-click event never runs an icon action, and a second
+  left-click on the same icon within 250 ms is ignored. Layout, button purposes and left/right/Shift
+  actions are unchanged. Pending requests still close the menu before the command runs on the next tick.
+- Built-in English and Chinese messages use Adventure MiniMessage. Old `lang/` customizations are not
+  imported: use the [key table](docs/migration-6x-to-7x.md) to copy them to the corresponding
+  `plugins/UltiTools/pluginConfig/UltiSocial/messages/<locale>.yml` override, update the tags and
+  placeholders, and run `/ul reload UltiSocial`. Custom `config/social.yml` text still accepts `&` codes.
+- Stock 6.x title and message values in `config/social.yml` are recognized in both languages and
+  rendered in the receiving player's language. UltiSocial doesn't rewrite those values on startup or
+  reload. Operator-authored values keep their legacy `&` colors and `{PLAYER}`, `{COUNT}`, `{MAX}` placeholders.
+- Back up module data before upgrading. Item data written by the 7.x framework cannot be read by 6.x;
+  restore the matching backup if rolling back.
+
 ### Added
 
 - Opt-in friend world-arrival notices. With `notifications.friend_world_change.enabled: true` in

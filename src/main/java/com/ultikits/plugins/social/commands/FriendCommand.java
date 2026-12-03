@@ -3,21 +3,24 @@ package com.ultikits.plugins.social.commands;
 import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendRequest;
 import com.ultikits.plugins.social.entity.FriendshipData;
-import com.ultikits.plugins.social.gui.BlockListGUI;
-import com.ultikits.plugins.social.gui.FriendListGUI;
+import com.ultikits.plugins.social.gui.SocialMenus;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
+import com.ultikits.ultitools.abstracts.command.validation.validators.SenderTypeValidator;
 import com.ultikits.ultitools.annotations.command.*;
 import com.ultikits.ultitools.services.TeleportService;
 
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -28,33 +31,33 @@ import java.util.stream.Collectors;
  * @author wisdomme
  * @version 2.0.0
  */
-@CmdTarget(CmdTarget.CmdTargetType.PLAYER)
 @CmdExecutor(
     alias = {"friend", "friends", "f"},
     permission = "ultisocial.use",
-    description = "command_description"
+    description = "social.command.description"
 )
 public class FriendCommand extends BaseCommandExecutor {
     
     private final FriendService friendService;
     private final TeleportService teleportService;
     
+    @Autowired
+    private Messages messages;
+
+    @Autowired
+    private SocialMenus menus;
+
     public FriendCommand(FriendService friendService, TeleportService teleportService) {
         this.friendService = friendService;
         this.teleportService = teleportService;
+        addValidator(new SenderTypeValidator(CmdTarget.CmdTargetType.PLAYER));
     }
 
-    /** Catalogue text with its {@code &} colour codes applied. */
-    private String text(String catalogueText) {
-        return ChatColor.translateAlternateColorCodes('&', catalogueText);
-    }
-    
     // ==================== Friend Commands ====================
     
     @CmdMapping(format = "")
     public void openFriendList(@CmdSender Player player) {
-        FriendListGUI gui = new FriendListGUI(friendService, player);
-        player.openInventory(gui.getInventory());
+        menus.openFriends(player);
     }
     
     @CmdMapping(format = "list")
@@ -62,16 +65,18 @@ public class FriendCommand extends BaseCommandExecutor {
         List<FriendshipData> friends = friendService.getFriends(player.getUniqueId());
         
         if (friends.isEmpty()) {
-            player.sendMessage(text(friendService.i18n("list_empty")));
+            messages.send(player, messages.key("social.list.empty"));
             return;
         }
         
-        player.sendMessage(text(friendService.i18n("list_header").replace("{COUNT}", String.valueOf(friends.size()))));
+        messages.send(player, messages.key("social.list.header"), Arg.number("count", friends.size()));
         for (FriendshipData friend : friends) {
-            Player online = Bukkit.getPlayer(UUID.fromString(friend.getFriendUuid()));
-            String status = online != null ? text(friendService.i18n("status_online")) : text(friendService.i18n("status_offline"));
-            String star = friend.isFavorite() ? ChatColor.YELLOW + "★ " : "";
-            player.sendMessage(star + status + " " + ChatColor.WHITE + friend.getFriendName());
+            boolean online = Bukkit.getPlayer(UUID.fromString(friend.getFriendUuid())) != null;
+            Text status = Text.of(messages.key(online ? "social.status.online" : "social.status.offline"));
+            Text favorite = friend.isFavorite()
+                ? Text.of(messages.key("social.gui.favorite.star")) : Text.plain("");
+            messages.send(player, messages.key("social.list.entry"), Arg.text("favorite", favorite),
+                Arg.text("status", status), Arg.string("player", friend.getFriendName()));
         }
     }
     
@@ -79,12 +84,12 @@ public class FriendCommand extends BaseCommandExecutor {
     public void addFriend(@CmdSender Player sender, @CmdParam("player") String targetName) {
         Player target = Bukkit.getPlayerExact(targetName);
         if (target == null) {
-            sender.sendMessage(text(friendService.i18n("player_not_online")).replace("{PLAYER}", targetName));
+            messages.send(sender, messages.key("social.player.not.online"), Arg.string("player", targetName));
             return;
         }
         
         if (target.equals(sender)) {
-            sender.sendMessage(text(friendService.i18n("cannot_add_self")));
+            messages.send(sender, messages.key("social.cannot.add.self"));
             return;
         }
         
@@ -111,13 +116,13 @@ public class FriendCommand extends BaseCommandExecutor {
         List<FriendRequest> requests = friendService.getPendingRequests(player.getUniqueId());
         
         if (requests.isEmpty()) {
-            player.sendMessage(text(friendService.i18n("requests_empty")));
+            messages.send(player, messages.key("social.requests.empty"));
             return;
         }
         
-        player.sendMessage(text(friendService.i18n("requests_header")));
+        messages.send(player, messages.key("social.requests.header"));
         for (FriendRequest request : requests) {
-            player.sendMessage(text(friendService.i18n("requests_entry")).replace("{PLAYER}", request.getSenderName()));
+            messages.send(player, messages.key("social.requests.entry"), Arg.string("player", request.getSenderName()));
         }
     }
     
@@ -126,7 +131,7 @@ public class FriendCommand extends BaseCommandExecutor {
     @CmdMapping(format = "tp <player>")
     public void teleportToFriend(@CmdSender Player player, @CmdParam("player") String friendName) {
         if (!friendService.getConfig().isTpToFriendEnabled()) {
-            player.sendMessage(text(friendService.i18n("tp_disabled")));
+            messages.send(player, messages.key("social.tp.disabled"));
             return;
         }
         
@@ -140,19 +145,19 @@ public class FriendCommand extends BaseCommandExecutor {
         }
         
         if (targetFriend == null) {
-            player.sendMessage(text(friendService.i18n("not_friend")).replace("{PLAYER}", friendName));
+            messages.send(player, messages.key("social.not.friend"), Arg.string("player", friendName));
             return;
         }
         
         Player target = Bukkit.getPlayer(UUID.fromString(targetFriend.getFriendUuid()));
         if (target == null) {
-            player.sendMessage(text(friendService.i18n("friend_not_online")).replace("{PLAYER}", friendName));
+            messages.send(player, messages.key("social.friend.not.online"), Arg.string("player", friendName));
             return;
         }
         
         if (!friendService.canTeleport(player.getUniqueId())) {
             int remaining = friendService.getRemainingCooldown(player.getUniqueId());
-            player.sendMessage(text(friendService.i18n("tp_cooldown")).replace("{SECONDS}", String.valueOf(remaining)));
+            messages.send(player, messages.key("social.tp.cooldown"), Arg.number("seconds", remaining));
             return;
         }
         
@@ -164,7 +169,7 @@ public class FriendCommand extends BaseCommandExecutor {
         }
         
         friendService.setTpCooldown(player.getUniqueId());
-        player.sendMessage(text(friendService.i18n("tp_success")).replace("{PLAYER}", friendName));
+        messages.send(player, messages.key("social.tp.success"), Arg.string("player", friendName));
     }
     
     // ==================== Message Commands ====================
@@ -183,13 +188,13 @@ public class FriendCommand extends BaseCommandExecutor {
         }
         
         if (targetFriend == null) {
-            sender.sendMessage(text(friendService.i18n("msg_only_friend")).replace("{PLAYER}", friendName));
+            messages.send(sender, messages.key("social.msg.only.friend"), Arg.string("player", friendName));
             return;
         }
         
         Player target = Bukkit.getPlayer(UUID.fromString(targetFriend.getFriendUuid()));
         if (target == null) {
-            sender.sendMessage(text(friendService.i18n("friend_not_online")).replace("{PLAYER}", friendName));
+            messages.send(sender, messages.key("social.friend.not.online"), Arg.string("player", friendName));
             return;
         }
         
@@ -197,21 +202,18 @@ public class FriendCommand extends BaseCommandExecutor {
 
         if (message.isEmpty() || message.chars()
                 .allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
-            sender.sendMessage(text(friendService.i18n("msg_empty")));
+            messages.send(sender, messages.key("social.msg.empty"));
             return;
         }
         
         // The player's own words are appended after the catalogue text, never passed through it: a
         // colour code or a placeholder-shaped token typed by a player stays exactly as typed.
-        String prefix = text(friendService.i18n("msg_prefix")) + " ";
-
-        // Send to target
-        target.sendMessage(prefix + text(friendService.i18n("msg_received")).replace("{SENDER}", sender.getName())
-            + message);
-        
-        // Confirm to sender
-        sender.sendMessage(prefix + text(friendService.i18n("msg_sent")).replace("{RECEIVER}", target.getName())
-            + message);
+        Arg prefix = Arg.text("prefix", Text.of(messages.key("social.msg.prefix")));
+        Arg body = Arg.string("message", message);
+        messages.send(target, messages.key("social.msg.received"), prefix, body,
+            Arg.string("sender", sender.getName()));
+        messages.send(sender, messages.key("social.msg.sent"), prefix, body,
+            Arg.string("receiver", target.getName()));
     }
     
     // ==================== Blacklist Commands ====================
@@ -224,25 +226,25 @@ public class FriendCommand extends BaseCommandExecutor {
             @SuppressWarnings("deprecation")
             org.bukkit.OfflinePlayer offline = Bukkit.getOfflinePlayer(targetName);
             if (!offline.hasPlayedBefore()) {
-                player.sendMessage(text(friendService.i18n("player_not_exist")).replace("{PLAYER}", targetName));
+                messages.send(player, messages.key("social.player.not.exist"), Arg.string("player", targetName));
                 return;
             }
             
             // Read before blocking: blocking removes the friendship (UltiKits/UltiSocial#17)
             boolean wereFriends = friendService.areFriends(player.getUniqueId(), offline.getUniqueId());
             if (friendService.addToBlacklist(player.getUniqueId(), offline.getUniqueId(), targetName, null)) {
-                player.sendMessage(text(friendService.i18n("player_blocked")).replace("{PLAYER}", targetName));
+                messages.send(player, messages.key("social.player.blocked"), Arg.string("player", targetName));
                 if (wereFriends) {
-                    player.sendMessage(text(friendService.i18n("auto_unfriend")));
+                    messages.send(player, messages.key("social.auto.unfriend"));
                 }
             } else {
-                player.sendMessage(text(friendService.i18n("already_blocked")).replace("{PLAYER}", targetName));
+                messages.send(player, messages.key("social.already.blocked"), Arg.string("player", targetName));
             }
             return;
         }
         
         if (target.equals(player)) {
-            player.sendMessage(text(friendService.i18n("cannot_block_self")));
+            messages.send(player, messages.key("social.cannot.block.self"));
             return;
         }
         
@@ -250,48 +252,47 @@ public class FriendCommand extends BaseCommandExecutor {
         // answered false and the line below never sent (UltiKits/UltiSocial#17)
         boolean wereFriends = friendService.areFriends(player.getUniqueId(), target.getUniqueId());
         if (friendService.addToBlacklist(player, target, null)) {
-            player.sendMessage(text(friendService.i18n("player_blocked")).replace("{PLAYER}", targetName));
+            messages.send(player, messages.key("social.player.blocked"), Arg.string("player", targetName));
             if (wereFriends) {
-                player.sendMessage(text(friendService.i18n("auto_unfriend")));
+                messages.send(player, messages.key("social.auto.unfriend"));
             }
         } else {
-            player.sendMessage(text(friendService.i18n("already_blocked")).replace("{PLAYER}", targetName));
+            messages.send(player, messages.key("social.already.blocked"), Arg.string("player", targetName));
         }
     }
     
     @CmdMapping(format = "unblock <player>")
     public void unblockPlayer(@CmdSender Player player, @CmdParam("player") String targetName) {
         if (friendService.removeFromBlacklist(player, targetName)) {
-            player.sendMessage(text(friendService.i18n("player_unblocked")).replace("{PLAYER}", targetName));
+            messages.send(player, messages.key("social.player.unblocked"), Arg.string("player", targetName));
         } else {
-            player.sendMessage(text(friendService.i18n("not_in_blocklist")).replace("{PLAYER}", targetName));
+            messages.send(player, messages.key("social.not.in.blocklist"), Arg.string("player", targetName));
         }
     }
     
     @CmdMapping(format = "blocklist")
     public void openBlockList(@CmdSender Player player) {
-        BlockListGUI gui = new BlockListGUI(friendService, player);
-        player.openInventory(gui.getInventory());
+        menus.openBlacklist(player);
     }
     
     // ==================== Help Command ====================
     
     @CmdMapping(format = "help")
     public void help(@CmdSender Player player) {
-        player.sendMessage(text(friendService.i18n("help_title")));
-        player.sendMessage(text(friendService.i18n("help_friend")));
-        player.sendMessage(text(friendService.i18n("help_list")));
-        player.sendMessage(text(friendService.i18n("help_add")));
-        player.sendMessage(text(friendService.i18n("help_accept")));
-        player.sendMessage(text(friendService.i18n("help_deny")));
-        player.sendMessage(text(friendService.i18n("help_remove")));
-        player.sendMessage(text(friendService.i18n("help_tp")));
-        player.sendMessage(text(friendService.i18n("help_msg")));
-        player.sendMessage(text(friendService.i18n("help_requests")));
-        player.sendMessage(text(friendService.i18n("help_block_title")));
-        player.sendMessage(text(friendService.i18n("help_block")));
-        player.sendMessage(text(friendService.i18n("help_unblock")));
-        player.sendMessage(text(friendService.i18n("help_blocklist")));
+        messages.send(player, messages.key("social.help.title"));
+        messages.send(player, messages.key("social.help.friend"));
+        messages.send(player, messages.key("social.help.list"));
+        messages.send(player, messages.key("social.help.add"));
+        messages.send(player, messages.key("social.help.accept"));
+        messages.send(player, messages.key("social.help.deny"));
+        messages.send(player, messages.key("social.help.remove"));
+        messages.send(player, messages.key("social.help.tp"));
+        messages.send(player, messages.key("social.help.msg"));
+        messages.send(player, messages.key("social.help.requests"));
+        messages.send(player, messages.key("social.help.block.title"));
+        messages.send(player, messages.key("social.help.block.command"));
+        messages.send(player, messages.key("social.help.unblock"));
+        messages.send(player, messages.key("social.help.blocklist"));
     }
     
     @Override
@@ -304,40 +305,14 @@ public class FriendCommand extends BaseCommandExecutor {
     // ==================== Tab Complete ====================
     
     @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        // Let parent handle basic completion first
-        List<String> parentSuggestions = super.onTabComplete(sender, command, alias, args);
-        if (parentSuggestions != null && !parentSuggestions.isEmpty()) {
-            return parentSuggestions;
+    protected List<String> suggest(CommandSender sender, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            return List.of();
         }
-        
-        if (!(sender instanceof Player)) {
-            return new ArrayList<>();
-        }
-        
-        Player player = (Player) sender;
         List<String> suggestions = new ArrayList<>();
-        
-        if (args.length == 1) {
-            // First argument - subcommands
-            suggestions.add("list");
-            suggestions.add("add");
-            suggestions.add("accept");
-            suggestions.add("deny");
-            suggestions.add("remove");
-            suggestions.add("tp");
-            suggestions.add("msg");
-            suggestions.add("requests");
-            suggestions.add("block");
-            suggestions.add("unblock");
-            suggestions.add("blocklist");
-            suggestions.add("help");
-            
-            return filterStartsWith(suggestions, args[0]);
-        }
-        
+
         if (args.length == 2) {
-            String subCmd = args[0].toLowerCase();
+            String subCmd = args[0].toLowerCase(Locale.ROOT);
             
             switch (subCmd) {
                 case "add":
@@ -391,9 +366,9 @@ public class FriendCommand extends BaseCommandExecutor {
         if (prefix == null || prefix.isEmpty()) {
             return suggestions;
         }
-        String lowerPrefix = prefix.toLowerCase();
+        String lowerPrefix = prefix.toLowerCase(Locale.ROOT);
         return suggestions.stream()
-            .filter(s -> s.toLowerCase().startsWith(lowerPrefix))
+            .filter(s -> s.toLowerCase(Locale.ROOT).startsWith(lowerPrefix))
             .collect(Collectors.toList());
     }
 }

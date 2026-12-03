@@ -1,6 +1,18 @@
 package com.ultikits.plugins.social.service;
 
-import com.ultikits.plugins.social.UltiSocialTestHelper;
+import com.ultikits.plugins.social.SocialTestLog;
+import com.ultikits.plugins.social.UltiSocial;
+import com.ultikits.plugins.social.util.ConsoleText;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.testkit.text.MessageAssertions;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import java.util.logging.Level;
 import com.ultikits.plugins.social.config.SocialConfig;
 import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendRequest;
@@ -10,9 +22,7 @@ import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
 
-import org.bukkit.entity.Player;
 import org.junit.jupiter.api.*;
-import org.mockito.ArgumentCaptor;
 
 import java.util.*;
 
@@ -23,11 +33,17 @@ import static org.mockito.Mockito.*;
 /**
  * Tests for FriendService.
  */
+@UltiToolsTest(UltiSocial.class)
 @DisplayName("FriendService Tests")
 class FriendServiceTest {
 
     private FriendService service;
     private SocialConfig config;
+    private ServerMock server;
+    @Autowired private UltiSocial module;
+    @Autowired private FriendService registeredService;
+    @Autowired private Messages messages;
+    private SocialTestLog log;
     @SuppressWarnings("unchecked")
     private DataOperator<FriendshipData> friendDataOperator = mock(DataOperator.class);
     @SuppressWarnings("unchecked")
@@ -39,16 +55,16 @@ class FriendServiceTest {
     @SuppressWarnings("unchecked")
     private Query<BlacklistData> blacklistQuery = mock(Query.class);
 
-    private Player player;
-    private Player friend;
+    private PlayerMock player;
+    private PlayerMock friend;
     private UUID playerUuid;
     private UUID friendUuid;
 
     @BeforeEach
-    void setUp() throws Exception {
-        UltiSocialTestHelper.setUp();
-
-        config = UltiSocialTestHelper.createDefaultConfig();
+    void setUp(ServerMock server) throws Exception {
+        log = new SocialTestLog();
+        this.server = server;
+        config = new SocialConfig("unused.yml");
 
         // Reset mocks for fresh state
         reset(friendDataOperator, blacklistDataOperator, friendQuery, blacklistQuery);
@@ -82,29 +98,51 @@ class FriendServiceTest {
         service = new FriendService();
 
         // Inject dependencies via reflection
-        UltiSocialTestHelper.setField(service, "plugin", UltiSocialTestHelper.getMockPlugin());
-        UltiSocialTestHelper.setField(service, "config", config);
-        UltiSocialTestHelper.setField(service, "dataOperator", friendDataOperator);
-        UltiSocialTestHelper.setField(service, "blacklistDataOperator", blacklistDataOperator);
+        setField(service, "plugin", module);
+        setField(service, "config", config);
+        setField(service, "messages", messages);
+        setField(service, "dataOperator", friendDataOperator);
+        setField(service, "blacklistDataOperator", blacklistDataOperator);
 
-        playerUuid = UUID.randomUUID();
-        friendUuid = UUID.randomUUID();
-        player = UltiSocialTestHelper.createMockPlayer("TestPlayer", playerUuid);
-        friend = UltiSocialTestHelper.createMockPlayer("TestFriend", friendUuid);
-    }
-
-    /**
-     * The console line the Chinese catalogue gives {@code key}, or a marker naming the missing key: the
-     * update-failure log line follows the language setting (UltiKits/UltiSocial#14).
-     */
-    private static String zhLogLine(String key) {
-        String text = com.ultikits.plugins.social.i18n.CatalogueText.entries("zh").get(key);
-        return text == null ? "<lang/zh has no " + key + ">" : text;
+        player = server.addPlayer("TestPlayer");
+        friend = server.addPlayer("TestFriend");
+        playerUuid = player.getUniqueId();
+        friendUuid = friend.getUniqueId();
+        player.setLocale(Locale.SIMPLIFIED_CHINESE);
+        friend.setLocale(Locale.SIMPLIFIED_CHINESE);
+        drain(player);
+        drain(friend);
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        UltiSocialTestHelper.tearDown();
+    void tearDown() {
+        log.close();
+        if (player.isOnline()) player.disconnect();
+        if (friend.isOnline()) friend.disconnect();
+    }
+
+    private static void setField(FriendService service, String name, Object value) throws Exception {
+        var field = FriendService.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(service, value);
+    }
+
+    private static void drain(PlayerMock recipient) {
+        while (recipient.nextComponentMessage() != null) {
+            continue;
+        }
+    }
+
+    private void assertMessage(PlayerMock recipient, String key, Arg... args) {
+        new MessageAssertions(messages).assertMessage(recipient, messages.key(key), args);
+    }
+
+    private void reply(PlayerMock recipient, String key, Arg... arguments) {
+        new MessageAssertions(messages).assertMessage(recipient, messages.key(key), arguments);
+    }
+
+    private String failedWriteLine() {
+        return ConsoleText.render(messages, "social.log.friend.update.failed");
     }
 
     // ==================== sendRequest ====================
@@ -147,7 +185,7 @@ class FriendServiceTest {
             boolean result = service.sendRequest(player, friend);
 
             assertThat(result).isFalse();
-            verify(player).sendMessage(contains("already"));
+            assertMessage(player, "social.already.friends", Arg.string("player", "TestFriend"));
         }
 
         @Test
@@ -166,7 +204,7 @@ class FriendServiceTest {
             boolean result = service.sendRequest(player, friend);
 
             assertThat(result).isFalse();
-            verify(player).sendMessage(contains("blacklist"));
+            assertMessage(player, "social.blocked", Arg.string("player", "TestFriend"));
         }
 
         @Test
@@ -188,7 +226,7 @@ class FriendServiceTest {
             boolean result = service.sendRequest(player, friend);
 
             assertThat(result).isFalse();
-            verify(player).sendMessage(contains("maximum"));
+            assertMessage(player, "social.max.friends.reached");
         }
 
         @Test
@@ -209,7 +247,6 @@ class FriendServiceTest {
             service.sendRequest(friend, player);
 
             // Mock Bukkit.getPlayer() for notification
-            when(UltiSocialTestHelper.getMockServer().getPlayer(friendUuid)).thenReturn(friend);
 
             // Now player sends request to friend — should auto-accept
             boolean result = service.sendRequest(player, friend);
@@ -226,14 +263,10 @@ class FriendServiceTest {
 
             assertThat(result).isTrue();
             // Sender gets confirmation
-            ArgumentCaptor<String> senderCaptor = ArgumentCaptor.forClass(String.class);
-            verify(player).sendMessage(senderCaptor.capture());
-            assertThat(senderCaptor.getValue()).contains("TestFriend");
+            assertMessage(player, "social.request.sent", Arg.string("player", "TestFriend"));
 
             // Receiver gets notification
-            ArgumentCaptor<String> receiverCaptor = ArgumentCaptor.forClass(String.class);
-            verify(friend).sendMessage(receiverCaptor.capture());
-            assertThat(receiverCaptor.getValue()).contains("TestPlayer");
+            assertMessage(friend, "social.request.received", Arg.string("player", "TestPlayer"));
         }
 
         @Test
@@ -241,10 +274,7 @@ class FriendServiceTest {
         void replaceColorCodes() {
             service.sendRequest(player, friend);
 
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player).sendMessage(captor.capture());
-            // Config messages use &a etc, should be converted to section sign
-            assertThat(captor.getValue()).doesNotContain("&a");
+            assertThat(player.nextComponentMessage().color()).isEqualTo(NamedTextColor.GREEN);
         }
     }
 
@@ -261,7 +291,6 @@ class FriendServiceTest {
             service.sendRequest(player, friend);
 
             // Mock Bukkit.getPlayer() to return player for notification
-            when(UltiSocialTestHelper.getMockServer().getPlayer(playerUuid)).thenReturn(player);
 
             boolean result = service.acceptRequest(friend, "TestPlayer");
 
@@ -275,7 +304,7 @@ class FriendServiceTest {
             boolean result = service.acceptRequest(friend, "NonExistent");
 
             assertThat(result).isFalse();
-            verify(friend).sendMessage(contains("没有来自"));
+            reply(friend, "social.no.pending.request", Arg.string("player", "NonExistent"));
         }
 
         @Test
@@ -290,7 +319,7 @@ class FriendServiceTest {
             Map<UUID, List<FriendRequest>> requests = new ConcurrentHashMapWrapper<>();
             requests.put(friendUuid, new ArrayList<>(Collections.singletonList(expiredRequest)));
             try {
-                UltiSocialTestHelper.setField(service, "pendingRequests", requests);
+                setField(service, "pendingRequests", requests);
             } catch (Exception e) {
                 fail("Failed to set pending requests");
             }
@@ -298,7 +327,7 @@ class FriendServiceTest {
             boolean result = service.acceptRequest(friend, "TestPlayer");
 
             assertThat(result).isFalse();
-            verify(friend).sendMessage(contains("已过期"));
+            reply(friend, "social.request.expired");
         }
 
         @Test
@@ -320,30 +349,31 @@ class FriendServiceTest {
             }
             when(friendQuery.list()).thenReturn(maxFriends);
 
+            drain(friend);
             boolean result = service.acceptRequest(friend, "TestPlayer");
 
             assertThat(result).isFalse();
-            verify(friend).sendMessage(contains("maximum"));
+            assertMessage(friend, "social.max.friends.reached");
         }
 
         @Test
         @DisplayName("Should notify sender when request accepted")
         void notifySenderOnAccept() {
             service.sendRequest(player, friend);
-            when(UltiSocialTestHelper.getMockServer().getPlayer(playerUuid)).thenReturn(player);
+            drain(player);
+            drain(friend);
 
             service.acceptRequest(friend, "TestPlayer");
 
             // Both players should receive friend added message
-            verify(player, atLeastOnce()).sendMessage(anyString());
-            verify(friend, atLeastOnce()).sendMessage(anyString());
+            assertMessage(player, "social.friend.added", Arg.string("player", "TestFriend"));
+            assertMessage(friend, "social.friend.added", Arg.string("player", "TestPlayer"));
         }
 
         @Test
         @DisplayName("Should clear friend cache after acceptance")
         void clearCacheAfterAccept() {
             service.sendRequest(player, friend);
-            when(UltiSocialTestHelper.getMockServer().getPlayer(playerUuid)).thenReturn(player);
 
             // Pre-populate cache by calling getFriends
             service.getFriends(playerUuid);
@@ -361,13 +391,14 @@ class FriendServiceTest {
         @DisplayName("Should handle when sender is offline during acceptance")
         void senderOfflineDuringAccept() {
             service.sendRequest(player, friend);
-            when(UltiSocialTestHelper.getMockServer().getPlayer(playerUuid)).thenReturn(null);
+            player.disconnect();
+            drain(friend);
 
             boolean result = service.acceptRequest(friend, "TestPlayer");
 
             assertThat(result).isTrue();
             // Receiver should still get message
-            verify(friend, atLeastOnce()).sendMessage(anyString());
+            assertMessage(friend, "social.friend.added", Arg.string("player", "TestPlayer"));
         }
     }
 
@@ -395,34 +426,31 @@ class FriendServiceTest {
             boolean result = service.denyRequest(friend, "NonExistent");
 
             assertThat(result).isFalse();
-            verify(friend).sendMessage(contains("没有来自"));
+            reply(friend, "social.no.pending.request", Arg.string("player", "NonExistent"));
         }
 
         @Test
         @DisplayName("Should send denial message")
         void sendDenialMessage() {
             service.sendRequest(player, friend);
+            drain(friend);
 
             service.denyRequest(friend, "TestPlayer");
 
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(friend, atLeastOnce()).sendMessage(captor.capture());
-            // At least one message should contain the denied message content
-            boolean hasDeniedMessage = captor.getAllValues().stream()
-                    .anyMatch(msg -> msg.contains("TestPlayer"));
-            assertThat(hasDeniedMessage).isTrue();
+            assertMessage(friend, "social.request.denied", Arg.string("player", "TestPlayer"));
         }
 
         @Test
         @DisplayName("Should reject when request not found by name")
         void rejectWhenNameNotFound() {
             // Add a request from someone else
-            Player otherPlayer = UltiSocialTestHelper.createMockPlayer("OtherPlayer", UUID.randomUUID());
+            PlayerMock otherPlayer = server.addPlayer("OtherPlayer");
             service.sendRequest(otherPlayer, friend);
 
             boolean result = service.denyRequest(friend, "NonExistent");
 
             assertThat(result).isFalse();
+            otherPlayer.disconnect();
         }
     }
 
@@ -462,7 +490,7 @@ class FriendServiceTest {
             boolean result = service.removeFriend(player, "NonExistent");
 
             assertThat(result).isFalse();
-            verify(player).sendMessage(contains("不是你的好友"));
+            reply(player, "social.not.friend", Arg.string("player", "NonExistent"));
         }
 
         @Test
@@ -481,11 +509,7 @@ class FriendServiceTest {
 
             service.removeFriend(player, "TestFriend");
 
-            ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-            verify(player, atLeastOnce()).sendMessage(captor.capture());
-            boolean hasRemoveMsg = captor.getAllValues().stream()
-                    .anyMatch(msg -> msg.contains("TestFriend"));
-            assertThat(hasRemoveMsg).isTrue();
+            assertMessage(player, "social.friend.removed", Arg.string("player", "TestFriend"));
         }
 
         @Test
@@ -736,7 +760,7 @@ class FriendServiceTest {
             Map<UUID, List<FriendRequest>> requests = new java.util.concurrent.ConcurrentHashMap<>();
             requests.put(playerUuid, new ArrayList<>(Collections.singletonList(expired)));
             try {
-                UltiSocialTestHelper.setField(service, "pendingRequests", requests);
+                setField(service, "pendingRequests", requests);
             } catch (Exception e) {
                 fail("Failed to set pending requests");
             }
@@ -1219,14 +1243,12 @@ class FriendServiceTest {
             doThrow(new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "test error"))
                     .when(friendDataOperator).updateCounted(any());
 
-            // Inject mock plugin for logger verification
-            UltiSocialTestHelper.setField(service, "plugin", UltiSocialTestHelper.getMockPlugin());
+            setField(service, "plugin", module);
 
             service.toggleFavorite(playerUuid, "TestFriend");
 
             assertThat(friendship.isFavorite()).isTrue();
-            verify(UltiSocialTestHelper.getMockLogger()).error(
-                    eq(zhLogLine("log_friend_update_failed")), any(DataAccessException.class));
+            assertThat(log.messages(Level.SEVERE)).containsExactly(failedWriteLine());
         }
     }
 
@@ -1258,7 +1280,7 @@ class FriendServiceTest {
             service.toggleFavorite(playerUuid, "TestFriend");
 
             verify(friendDataOperator).updateCounted(friendship);
-            verify(UltiSocialTestHelper.getMockLogger()).error(zhLogLine("log_friend_update_failed"));
+            assertThat(log.messages(Level.SEVERE)).containsExactly(failedWriteLine());
         }
 
         @Test
@@ -1283,7 +1305,7 @@ class FriendServiceTest {
             service.setNickname(playerUuid, "TestFriend", "Buddy");
 
             verify(friendDataOperator).updateCounted(friendship);
-            verify(UltiSocialTestHelper.getMockLogger()).error(zhLogLine("log_friend_update_failed"));
+            assertThat(log.messages(Level.SEVERE)).containsExactly(failedWriteLine());
         }
 
         @Test
@@ -1308,8 +1330,7 @@ class FriendServiceTest {
             service.setNickname(playerUuid, "TestFriend", "Buddy");
 
             verify(friendDataOperator, times(2)).updateCounted(friendship);
-            verify(UltiSocialTestHelper.getMockLogger(), never()).error(anyString());
-            verify(UltiSocialTestHelper.getMockLogger(), never()).error(anyString(), any(Object[].class));
+            assertThat(log.messages(Level.SEVERE)).isEmpty();
         }
     }
 
@@ -1397,13 +1418,12 @@ class FriendServiceTest {
             doThrow(new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "test error"))
                     .when(friendDataOperator).updateCounted(any());
 
-            UltiSocialTestHelper.setField(service, "plugin", UltiSocialTestHelper.getMockPlugin());
+            setField(service, "plugin", module);
 
             service.setNickname(playerUuid, "TestFriend", "Buddy");
 
             assertThat(friendship.getNickname()).isEqualTo("Buddy");
-            verify(UltiSocialTestHelper.getMockLogger()).error(
-                    eq(zhLogLine("log_friend_update_failed")), any(DataAccessException.class));
+            assertThat(log.messages(Level.SEVERE)).containsExactly(failedWriteLine());
         }
     }
 
@@ -1481,7 +1501,7 @@ class FriendServiceTest {
 
             Map<UUID, List<FriendRequest>> requests = new java.util.concurrent.ConcurrentHashMap<>();
             requests.put(playerUuid, new ArrayList<>(Arrays.asList(valid, expired)));
-            UltiSocialTestHelper.setField(service, "pendingRequests", requests);
+            setField(service, "pendingRequests", requests);
 
             service.cleanupExpiredRequests();
 
@@ -1507,16 +1527,8 @@ class FriendServiceTest {
         @Test
         @DisplayName("Should initialize data operators from plugin")
         void initializeDataOperators() throws Exception {
-            FriendService newService = new FriendService();
-            UltiSocialTestHelper.setField(newService, "plugin", UltiSocialTestHelper.getMockPlugin());
-            UltiSocialTestHelper.setField(newService, "config", config);
-
-            newService.init();
-
-            // After init, dataOperator and blacklistDataOperator should be set
-            // (they are created from plugin.getDataOperator())
-            // We can verify by calling methods that use them
-            // The mock plugin's getDataOperator returns generic mocks
+            assertThat(registeredService.getFriends(playerUuid)).isEmpty();
+            assertThat(registeredService.getBlacklist(playerUuid)).isEmpty();
         }
     }
 
@@ -1542,7 +1554,7 @@ class FriendServiceTest {
         @Test
         @DisplayName("setting a cooldown drops every entry older than the longest cooldown the setting allows")
         void newCooldownSweepsEntriesNoCooldownCanReach() throws Exception {
-            when(config.getTpCooldown()).thenReturn(30);
+            config.setTpCooldown(30);
             UUID ancient = UUID.randomUUID();
             UUID recent = UUID.randomUUID();
             table().put(ancient, System.currentTimeMillis() - 3_601_000L);
@@ -1556,12 +1568,12 @@ class FriendServiceTest {
         @Test
         @DisplayName("an entry past the current cooldown still counts again after the cooldown is raised")
         void raisingTheCooldownStillCountsARecentTeleport() throws Exception {
-            when(config.getTpCooldown()).thenReturn(30);
+            config.setTpCooldown(30);
             table().put(playerUuid, System.currentTimeMillis() - 31_000L);
             assertThat(service.canTeleport(playerUuid)).isTrue();
 
             // the operator raises tp_to_friend.cooldown and reloads
-            when(config.getTpCooldown()).thenReturn(60);
+            config.setTpCooldown(60);
 
             assertThat(service.canTeleport(playerUuid)).isFalse();
             assertThat(service.getRemainingCooldown(playerUuid)).isBetween(28, 29);
@@ -1570,7 +1582,7 @@ class FriendServiceTest {
         @Test
         @DisplayName("reading an entry older than the longest allowed cooldown drops it")
         void readingAnUnreachableEntryDropsIt() throws Exception {
-            when(config.getTpCooldown()).thenReturn(30);
+            config.setTpCooldown(30);
             table().put(playerUuid, System.currentTimeMillis() - 3_601_000L);
 
             assertThat(service.canTeleport(playerUuid)).isTrue();
@@ -1580,7 +1592,7 @@ class FriendServiceTest {
         @Test
         @DisplayName("an entry still cooling down stays and still blocks the teleport")
         void coolingEntryStays() throws Exception {
-            when(config.getTpCooldown()).thenReturn(30);
+            config.setTpCooldown(30);
             table().put(playerUuid, System.currentTimeMillis() - 5_000L);
 
             assertThat(service.canTeleport(playerUuid)).isFalse();

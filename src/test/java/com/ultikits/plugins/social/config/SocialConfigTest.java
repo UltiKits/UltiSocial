@@ -3,7 +3,6 @@ package com.ultikits.plugins.social.config;
 import org.junit.jupiter.api.*;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 @DisplayName("SocialConfig Tests")
 class SocialConfigTest {
@@ -203,9 +202,7 @@ class SocialConfigTest {
      * We use Mockito spy to bypass the superclass constructor's file loading.
      */
     private SocialConfig createRealConfig() {
-        // Use mock to avoid AbstractConfigEntity file I/O, then set fields
-        SocialConfig config = mock(SocialConfig.class, withSettings().useConstructor("config/social.yml").defaultAnswer(CALLS_REAL_METHODS));
-        return config;
+        return new SocialConfig("config/social.yml");
     }
 
     @Test

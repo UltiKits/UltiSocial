@@ -4,6 +4,8 @@ import com.ultikits.plugins.social.config.SocialConfig;
 import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendRequest;
 import com.ultikits.plugins.social.entity.FriendshipData;
+import com.ultikits.plugins.social.util.ConsoleText;
+import com.ultikits.plugins.social.config.ConfigTextDefaults;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.PostConstruct;
@@ -11,6 +13,8 @@ import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -48,16 +52,8 @@ public class FriendService {
     // Teleport cooldowns - Map<PlayerUUID, LastTeleportTime>
     private final Map<UUID, Long> tpCooldowns = new ConcurrentHashMap<>();
     
-    /**
-     * This module's language-file text for {@code key}, in the server's language. The GUIs, the
-     * command and the listener reach the catalogue through the service they already hold.
-     *
-     * @param key a key of {@code lang/en.yml} and {@code lang/zh.yml}
-     * @return the text, or {@code key} itself when the catalogue has no such key
-     */
-    public String i18n(String key) {
-        return plugin.i18n(key);
-    }
+    @Autowired
+    private Messages messages;
 
     /**
      * Initialize the service.
@@ -70,7 +66,6 @@ public class FriendService {
 
     /**
      * Scheduled cleanup task for expired friend requests.
-     * 定时清理过期好友请求任务
      */
     @Scheduled(period = 1200, async = true)  // Every minute (60 seconds * 20 ticks)
     public void cleanupExpiredRequests() {
@@ -88,23 +83,21 @@ public class FriendService {
         
         // Check blacklist (bidirectional)
         if (isBlocked(senderUuid, receiverUuid)) {
-            sender.sendMessage(config.getBlockedMessage()
-                .replace("{PLAYER}", receiver.getName())
-                .replace("&", "§"));
+            messages.send(sender, ConfigTextDefaults.BLOCKED_MESSAGE.player(
+                messages, config.getBlockedMessage(), receiver.getName()));
             return false;
         }
         
         // Check if already friends
         if (areFriends(senderUuid, receiverUuid)) {
-            sender.sendMessage(config.getAlreadyFriendsMessage()
-                .replace("{PLAYER}", receiver.getName())
-                .replace("&", "§"));
+            messages.send(sender, ConfigTextDefaults.ALREADY_FRIENDS_MESSAGE.player(
+                messages, config.getAlreadyFriendsMessage(), receiver.getName()));
             return false;
         }
         
         // Check max friends limit
         if (getFriendCount(senderUuid) >= config.getMaxFriends()) {
-            sender.sendMessage(config.getMaxFriendsMessage().replace("&", "§"));
+            messages.send(sender, ConfigTextDefaults.MAX_FRIENDS_MESSAGE.text(messages, config.getMaxFriendsMessage()));
             return false;
         }
         
@@ -112,8 +105,7 @@ public class FriendService {
         List<FriendRequest> requests = pendingRequests.computeIfAbsent(receiverUuid, k -> new ArrayList<>());
         for (FriendRequest req : requests) {
             if (req.getSender().equals(senderUuid)) {
-                sender.sendMessage(plugin.i18n("already_sent_request")
-                    .replace("{PLAYER}", receiver.getName()).replace("&", "§"));
+                messages.send(sender, messages.key("social.already.sent.request"), Arg.string("player", receiver.getName()));
                 return false;
             }
         }
@@ -133,13 +125,11 @@ public class FriendService {
         // Add request
         requests.add(FriendRequest.create(senderUuid, sender.getName(), receiverUuid));
         
-        sender.sendMessage(config.getRequestSentMessage()
-            .replace("{PLAYER}", receiver.getName())
-            .replace("&", "§"));
+        messages.send(sender, ConfigTextDefaults.REQUEST_SENT_MESSAGE.player(
+            messages, config.getRequestSentMessage(), receiver.getName()));
         
-        receiver.sendMessage(config.getRequestReceivedMessage()
-            .replace("{PLAYER}", sender.getName())
-            .replace("&", "§"));
+        messages.send(receiver, ConfigTextDefaults.REQUEST_RECEIVED_MESSAGE.player(
+            messages, config.getRequestReceivedMessage(), sender.getName()));
         
         return true;
     }
@@ -152,8 +142,7 @@ public class FriendService {
         List<FriendRequest> requests = pendingRequests.get(receiverUuid);
         
         if (requests == null || requests.isEmpty()) {
-            receiver.sendMessage(plugin.i18n("no_pending_request")
-                .replace("{PLAYER}", senderName).replace("&", "§"));
+            messages.send(receiver, messages.key("social.no.pending.request"), Arg.string("player", senderName));
             return false;
         }
         
@@ -166,13 +155,13 @@ public class FriendService {
         }
         
         if (request == null || request.isExpired(config.getRequestTimeout())) {
-            receiver.sendMessage(plugin.i18n("request_expired").replace("&", "§"));
+            messages.send(receiver, messages.key("social.request.expired"));
             return false;
         }
         
         // Check max friends
         if (getFriendCount(receiverUuid) >= config.getMaxFriends()) {
-            receiver.sendMessage(config.getMaxFriendsMessage().replace("&", "§"));
+            messages.send(receiver, ConfigTextDefaults.MAX_FRIENDS_MESSAGE.text(messages, config.getMaxFriendsMessage()));
             return false;
         }
         
@@ -184,15 +173,13 @@ public class FriendService {
         requests.remove(request);
         
         // Notify both players
-        receiver.sendMessage(config.getFriendAddedMessage()
-            .replace("{PLAYER}", senderName)
-            .replace("&", "§"));
+        messages.send(receiver, ConfigTextDefaults.FRIEND_ADDED_MESSAGE.player(
+            messages, config.getFriendAddedMessage(), senderName));
         
         Player sender = Bukkit.getPlayer(request.getSender());
         if (sender != null) {
-            sender.sendMessage(config.getFriendAddedMessage()
-                .replace("{PLAYER}", receiver.getName())
-                .replace("&", "§"));
+            messages.send(sender, ConfigTextDefaults.FRIEND_ADDED_MESSAGE.player(
+                messages, config.getFriendAddedMessage(), receiver.getName()));
         }
         
         // Clear cache
@@ -210,8 +197,7 @@ public class FriendService {
         List<FriendRequest> requests = pendingRequests.get(receiverUuid);
         
         if (requests == null || requests.isEmpty()) {
-            receiver.sendMessage(plugin.i18n("no_pending_request")
-                .replace("{PLAYER}", senderName).replace("&", "§"));
+            messages.send(receiver, messages.key("social.no.pending.request"), Arg.string("player", senderName));
             return false;
         }
         
@@ -224,15 +210,14 @@ public class FriendService {
         }
         
         if (request == null) {
-            receiver.sendMessage(plugin.i18n("request_not_exist").replace("&", "§"));
+            messages.send(receiver, messages.key("social.request.not.exist"));
             return false;
         }
         
         requests.remove(request);
         
-        receiver.sendMessage(config.getRequestDeniedMessage()
-            .replace("{PLAYER}", senderName)
-            .replace("&", "§"));
+        messages.send(receiver, ConfigTextDefaults.REQUEST_DENIED_MESSAGE.player(
+            messages, config.getRequestDeniedMessage(), senderName));
         
         return true;
     }
@@ -261,8 +246,7 @@ public class FriendService {
         }
         
         if (toRemove == null) {
-            player.sendMessage(plugin.i18n("not_friend")
-                .replace("{PLAYER}", friendName).replace("&", "§"));
+            messages.send(player, messages.key("social.not.friend"), Arg.string("player", friendName));
             return false;
         }
         
@@ -300,9 +284,8 @@ public class FriendService {
             .delete();
         friendCache.remove(playerUuid);
         friendCache.remove(UUID.fromString(friendship.getFriendUuid()));
-        player.sendMessage(config.getFriendRemovedMessage()
-            .replace("{PLAYER}", friendName)
-            .replace("&", "§"));
+        messages.send(player, ConfigTextDefaults.FRIEND_REMOVED_MESSAGE.player(
+            messages, config.getFriendRemovedMessage(), friendName));
     }
 
     /**
@@ -318,7 +301,8 @@ public class FriendService {
         UUID playerUuid = player.getUniqueId();
         if (isCurrentlyBlockedBy(playerUuid, friendUuid) || isCurrentlyBlockedBy(friendUuid, playerUuid)) {
             evictPairCaches(playerUuid, friendUuid);
-            player.sendMessage(config.getBlockedMessage().replace("{PLAYER}", friendName).replace("&", "§"));
+            messages.send(player, ConfigTextDefaults.BLOCKED_MESSAGE.player(
+                messages, config.getBlockedMessage(), friendName));
             return false;
         }
         if (!dataOperator.query()
@@ -326,7 +310,7 @@ public class FriendService {
                 .where("friend_uuid").eq(friendUuid.toString())
                 .exists()) {
             evictPairCaches(playerUuid, friendUuid);
-            player.sendMessage(plugin.i18n("not_friend").replace("{PLAYER}", friendName).replace("&", "§"));
+            messages.send(player, messages.key("social.not.friend"), Arg.string("player", friendName));
             return false;
         }
         return true;
@@ -429,10 +413,10 @@ public class FriendService {
     private void writeFriend(FriendshipData friend) {
         try {
             if (dataOperator.updateCounted(friend) == 0) {
-                plugin.getLogger().error(plugin.i18n("log_friend_update_failed"));
+                plugin.getLogger().error(ConsoleText.render(messages, "social.log.friend.update.failed"));
             }
         } catch (DataAccessException e) {
-            plugin.getLogger().error(plugin.i18n("log_friend_update_failed"), e);
+            plugin.getLogger().error(ConsoleText.render(messages, "social.log.friend.update.failed"), e);
         }
     }
 

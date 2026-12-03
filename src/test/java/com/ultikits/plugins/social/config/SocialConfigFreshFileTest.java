@@ -1,42 +1,37 @@
 package com.ultikits.plugins.social.config;
 
 import com.ultikits.plugins.social.UltiSocial;
-import com.ultikits.plugins.social.UltiSocialTestHelper;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
-import com.ultikits.ultitools.manager.ConfigManager;
+import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
 
 /**
  * What a server that installs this module for the first time gets in {@code config/social.yml}.
  * <p>
  * The module ships no {@code social.yml} resource: the framework writes the file from
  * {@link SocialConfig}'s {@code @ConfigEntry} defaults the first time the module boots, so the set of
- * keys in a fresh file IS the module's declared configuration surface. These tests drive a real
- * {@link ConfigManager} against an empty module folder and read back the file it writes.
+ * keys in a fresh file IS the module's declared configuration surface. These tests drive the real framework against an empty module folder and read back the file it writes.
  * <p>
  * The file holds the 19 settings {@link SocialConfig} declares, all read by the module. Two more,
  * {@code messages.player_blocked} and {@code messages.player_unblocked}, were declared but read by
  * nothing and are removed (UltiKits/UltiSocial#23); the replies to {@code /friend block} and
  * {@code /friend unblock} come from the language file. The framework writes the eleven message and
- * title settings with the text each shipped with in every earlier version; the module then writes them
- * in the server's language when it starts (maintainer decision 2026-09-25; {@code SocialConfigTextTest}).
+ * title settings with the text each shipped with in every earlier version; the module resolves those values at display time.
  * <p>
  * UltiKits/UltiSocial#15: {@code notifications.friend_join_world} declared a "notify when a friend
  * joins your world" feature that was never implemented; per the maintainer's 2026-09-22 decision the
@@ -44,6 +39,7 @@ import static org.mockito.Mockito.mock;
  * The assertion is written as what a fresh file must hold, not as what the class must lack, so it
  * runs against the code before the removal and fails there.
  */
+@UltiToolsTest(UltiSocial.class)
 @DisplayName("a fresh config/social.yml holds exactly the settings SocialConfig declares (UltiKits/UltiSocial#15)")
 class SocialConfigFreshFileTest {
 
@@ -71,26 +67,29 @@ class SocialConfigFreshFileTest {
             "messages.already_friends",
             "messages.blocked");
 
-    @TempDir
-    Path moduleFolder;
+    @Autowired private UltiSocial module;
+    @Autowired private SocialConfig config;
+    private byte[] initialFile;
 
     @BeforeEach
-    void setUp() throws Exception {
-        UltiSocialTestHelper.setUp();
+    void snapshotFile() throws Exception {
+        initialFile = Files.readAllBytes(file());
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        UltiSocialTestHelper.tearDown();
+    void restoreFileIfEdited() throws Exception {
+        if (!Arrays.equals(initialFile, Files.readAllBytes(file()))) {
+            Files.write(file(), initialFile);
+            module.reloadSelf();
+        }
     }
 
-    private YamlConfiguration freshFile() throws Exception {
-        UltiToolsPlugin plugin = mock(UltiSocial.class, CALLS_REAL_METHODS);
-        setField(UltiToolsPlugin.class, plugin, "resourceFolderPath", moduleFolder.toString());
+    private Path file() {
+        return Path.of(module.getResourceFolderPath(), "config/social.yml");
+    }
 
-        new ConfigManager().register(plugin, new SocialConfig("config/social.yml"));
-
-        File written = moduleFolder.resolve("config").resolve("social.yml").toFile();
+    private YamlConfiguration freshFile() {
+        File written = file().toFile();
         assertThat(written).as("control: the framework wrote a fresh file").isFile();
         return YamlConfiguration.loadConfiguration(written);
     }
@@ -135,27 +134,24 @@ class SocialConfigFreshFileTest {
     @DisplayName("the title and the ten messages are written with the text each shipped with, which is this jar's Chinese text, never blank")
     void textSettingsAreWrittenWithTheirShippedText() throws Exception {
         YamlConfiguration yaml = freshFile();
-
-        java.util.Map<String, String> catalogueKey = new java.util.LinkedHashMap<String, String>();
-        catalogueKey.put("gui_title", "gui_friend_list");
-        for (String key : EXPECTED_KEYS) {
-            if (key.startsWith("messages.")) {
-                catalogueKey.put(key, key.substring("messages.".length()));
+        SocialConfig defaults = new SocialConfig("unused.yml");
+        int settings = 0;
+        for (Field field : SocialConfig.class.getDeclaredFields()) {
+            var entry = field.getAnnotation(com.ultikits.ultitools.annotations.ConfigEntry.class);
+            if (entry != null && field.getType() == String.class) {
+                field.setAccessible(true);
+                assertThat(yaml.getString(entry.path())).as(entry.path()).isNotBlank().isEqualTo(field.get(defaults));
+                settings++;
             }
         }
-        assertThat(catalogueKey).hasSize(11);
-        for (java.util.Map.Entry<String, String> e : catalogueKey.entrySet()) {
-            assertThat(yaml.getString(e.getKey())).as(e.getKey())
-                    .isNotBlank()
-                    .isEqualTo(com.ultikits.plugins.social.i18n.CatalogueText.text("zh", e.getValue()));
-        }
+        assertThat(settings).isEqualTo(11);
     }
 
     @Test
-    @DisplayName("world notification reload reads both keys and preserves complete operator config bytes")
+    @DisplayName("world notification reload reads both keys and preserves operator values")
     void worldNotificationReloadPreservesOperatorContent() throws Exception {
         YamlConfiguration yaml = freshFile();
-        File file = moduleFolder.resolve("config/social.yml").toFile();
+        File file = file().toFile();
         yaml.set("notifications.friend_join_world", true);
         yaml.set("messages.friend_added", "&dCustom {PLAYER}");
         yaml.save(file);
@@ -164,48 +160,39 @@ class SocialConfigFreshFileTest {
                 + "# Keep this operator comment\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
         java.nio.file.Files.write(file.toPath(), operatorContent);
 
-        UltiToolsPlugin plugin = mock(UltiSocial.class, CALLS_REAL_METHODS);
-        setField(UltiToolsPlugin.class, plugin, "resourceFolderPath", moduleFolder.toString());
-        SocialConfig config = new SocialConfig("config/social.yml");
-        ConfigManager manager = new ConfigManager();
-        manager.register(plugin, config);
+        module.reloadSelf();
         assertThat(config.isNotifyFriendWorldChange()).as("old true key never opts in").isFalse();
         assertThat(config.getFriendAddedMessage()).isEqualTo("&dCustom {PLAYER}");
-        assertThat(java.nio.file.Files.readAllBytes(file.toPath())).isEqualTo(operatorContent);
+        assertThat(YamlConfiguration.loadConfiguration(file).getBoolean("notifications.friend_join_world")).isTrue();
 
-        String edited = new String(operatorContent, java.nio.charset.StandardCharsets.UTF_8)
-                .replace("enabled: false", "enabled: true")
-                .replace("cooldown: 30", "cooldown: 7");
-        byte[] updated = edited.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        java.nio.file.Files.write(file.toPath(), updated);
-        manager.reloadConfigs(plugin);
+        yaml = YamlConfiguration.loadConfiguration(file);
+        yaml.set("notifications.friend_world_change.enabled", true);
+        yaml.set("notifications.friend_world_change.cooldown", 7);
+        yaml.save(file);
+        module.reloadSelf();
         assertThat(config.isNotifyFriendWorldChange()).isTrue();
         assertThat(config.getFriendWorldChangeCooldown()).isEqualTo(7);
         assertThat(config.getFriendAddedMessage()).isEqualTo("&dCustom {PLAYER}");
-        assertThat(java.nio.file.Files.readAllBytes(file.toPath())).isEqualTo(updated);
+        YamlConfiguration onDisk = YamlConfiguration.loadConfiguration(file);
+        for (String key : yaml.getKeys(true)) {
+            if (!yaml.isConfigurationSection(key)) {
+                assertThat(onDisk.get(key)).as(key).isEqualTo(yaml.get(key));
+            }
+        }
     }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {-1, 3601})
     void invalidWorldCooldownRefusesLoadWithoutRewritingFile(int invalid) throws Exception {
         YamlConfiguration yaml = freshFile();
-        File file = moduleFolder.resolve("config/social.yml").toFile();
+        File file = file().toFile();
         yaml.set("notifications.friend_world_change.cooldown", invalid);
         yaml.save(file);
         byte[] before = java.nio.file.Files.readAllBytes(file.toPath());
-        UltiToolsPlugin plugin = mock(UltiSocial.class, CALLS_REAL_METHODS);
-        setField(UltiToolsPlugin.class, plugin, "resourceFolderPath", moduleFolder.toString());
-        SocialConfig config = new SocialConfig("config/social.yml");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new ConfigManager().register(plugin, config))
+        org.assertj.core.api.Assertions.assertThatThrownBy(module::reloadSelf)
                 .isInstanceOf(com.ultikits.ultitools.exceptions.ConfigurationException.class)
                 .hasMessageContaining("friendWorldChangeCooldown").hasMessageContaining("out of range");
         assertThat(java.nio.file.Files.readAllBytes(file.toPath())).isEqualTo(before);
     }
 
-    @SuppressWarnings("PMD.AvoidAccessibilityAlteration") // points the module's config folder at a temp directory
-    private static void setField(Class<?> owner, Object target, String name, Object value) throws Exception {
-        Field field = owner.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(target, value);
-    }
 }

@@ -1,16 +1,17 @@
 package com.ultikits.plugins.social;
 
 import java.io.File;
-import java.io.IOException;
-import java.util.Arrays;
-import java.util.List;
+import java.util.function.Supplier;
 
-import com.ultikits.plugins.social.config.ConfigTextDefaults;
 import com.ultikits.plugins.social.config.RemovedConfigKeys;
 import com.ultikits.plugins.social.config.SocialConfig;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.ConfigEntity;
 import com.ultikits.ultitools.annotations.UltiToolsModule;
+import com.ultikits.ultitools.text.Arg;
+import com.ultikits.ultitools.text.Messages;
+import com.ultikits.plugins.social.util.ConsoleText;
 
 /**
  * UltiSocial - Friend system module.
@@ -26,15 +27,14 @@ import com.ultikits.ultitools.annotations.UltiToolsModule;
  * - Favorite friends feature
  *
  * Architecture:
- * - Uses UltiTools-API v6.2.0 Query DSL for database operations
+ * - Uses UltiTools-API Query DSL for database operations
  * - Scheduled task (@Scheduled) for automatic cleanup
  * - Config validation with @Range and @NotEmpty
  * - Service-oriented design with dependency injection
  *
  * Reload is performed by the framework's final {@code reloadSelf()}, which re-reads
  * {@code config/social.yml} into {@code SocialConfig} (UltiKits/UltiSocial#13). The
- * {@link #onReload()} hook adds the removed-key warning (UltiKits/UltiSocial#15) and writes the
- * title and messages of {@code config/social.yml} in the server's language (UltiKits/UltiSocial#14).
+ * {@link #onReload()} hook adds the removed-key warning (UltiKits/UltiSocial#15).
  *
  * @author wisdomme
  * @version 2.0.0
@@ -51,13 +51,15 @@ public class UltiSocial extends UltiToolsPlugin {
      */
     private static final String CONFIG_PATH = SocialConfig.class.getAnnotation(ConfigEntity.class).value();
 
+    @Autowired
+    private Messages messages;
+
     @Override
     public boolean registerSelf() {
-        getLogger().info(i18n("social_enabled"));
+        getLogger().info(ConsoleText.render(messages, "social.social.enabled"));
         // Deleting a key from SocialConfig does nothing to the operator's existing file, so tell
         // them about any key this version no longer reads (UltiKits/UltiSocial#15).
-        warnAboutRemovedConfigKeys();
-        writeConfigTextInServerLanguage();
+        warnAboutRemovedConfigKeys(this::operatorConfigFile);
         return true;
     }
 
@@ -69,41 +71,15 @@ public class UltiSocial extends UltiToolsPlugin {
      */
     @Override
     protected void onReload() {
-        warnAboutRemovedConfigKeys();
-        writeConfigTextInServerLanguage();
+        warnAboutRemovedConfigKeys(this::operatorConfigFile);
     }
 
-    /**
-     * Writes the friend-list title and every message in {@code config/social.yml} that is still built-in
-     * text in the server's language and saves the file once, so the file holds what the module shows; any
-     * other value is the operator's and is kept (maintainer decision 2026-09-25, UltiKits/UltiSocial#14).
-     * Runs from {@link #registerSelf()} and from {@link #onReload()}, both after the module's language is
-     * loaded -- never from a configuration change listener, which the framework fires before it reloads
-     * the language. A value already in the current language matches nothing to replace, so a second
-     * start writes nothing.
-     * The text comes from this jar's own catalogue for the server's language, not from {@code i18n} (which
-     * reads the operator's extracted language file first), so every value written is one the next pass
-     * recognises (the text source decision of 2026-09-25).
-     */
-    private void writeConfigTextInServerLanguage() {
-        SocialConfig config = getConfig(SocialConfig.class);
-        if (config == null || !config.materializeText(
-                ConfigTextDefaults.jarLanguage(SocialConfig.class, getLanguageCode())::getLocalizedText)) {
-            return;
-        }
-        try {
-            config.save();
-        } catch (IOException e) {
-            getLogger().warn(e, i18n("log_config_default_save_failed").replace("{FILE}", CONFIG_PATH));
-        }
-    }
-
-    private void warnAboutRemovedConfigKeys() {
+    void warnAboutRemovedConfigKeys(Supplier<File> findConfigFile) {
         // Advisory only: nothing it throws may cost the module its enable or its reload.
         try {
-            RemovedConfigKeys.warnAboutLeftovers(operatorConfigFile(), getLogger()::warn, this);
+            RemovedConfigKeys.warnAboutLeftovers(findConfigFile.get(), getLogger()::warn, messages);
         } catch (RuntimeException e) {
-            getLogger().warn(e, i18n("log_removed_key_check_failed").replace("{FILE}", CONFIG_PATH));
+            getLogger().warn(e, ConsoleText.render(messages, "social.log.removed.key.check.failed", Arg.string("file", CONFIG_PATH)));
         }
     }
 
@@ -130,10 +106,5 @@ public class UltiSocial extends UltiToolsPlugin {
      */
     File operatorConfigFile() {
         return getConfigFile(operatorConfigPath());
-    }
-
-    @Override
-    public List<String> supported() {
-        return Arrays.asList("zh", "en");
     }
 }
