@@ -47,9 +47,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A queued friend teleport now resolves the target again and refuses a disconnected target without
   moving the viewer, reporting success or consuming cooldown, for both teleport backends.
 - Friend-list teleports now check the current stored friendship and both blacklist directions when
-  the queued action runs, rather than trusting the open menu or cached lists. A completed remove/block
-  on this server or another server sharing the database prevents that stale action. This check is
-  pair-scoped and does not promise atomic cross-server revocation (UltiKits/UltiSocial#32).
+  the queued action runs, rather than trusting the open menu or cached lists. The check is pair-scoped
+  (UltiKits/UltiSocial#32).
 - A refused friend-list teleport (the friend went offline, or the friendship was removed or blocked
   meanwhile) now closes the friend list instead of leaving the outdated list on screen, and drops both
   players' cached friend and block lists so the next `/friend list` shows the stored state
@@ -60,6 +59,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   并清除双方缓存的好友与黑名单列表，下次 `/friend list` 显示存储中的实际状态（UltiKits/UltiSocial#53）。
 - 删除好友时现在会删除该好友对的所有存储行。旧数据中一个好友可能存有两行，删除后另一行会让好友关系继续存在
   （UltiKits/UltiSocial#53）。
+
+### Known limitations
+
+- Timing for a friendship removal or block on another Paper server sharing the same MySQL database
+  has not been verified on live servers. Do not rely on cross-server revocation to cancel an already
+  queued friend-list teleport atomically.
+- 两台 Paper 共用 MySQL 时的撤销时序尚未真机验证；不要依赖另一台服务器的删除好友或拉黑操作原子地取消已排队的好友传送。
 
 ## [2.0.0] - 2026-10-21
 
