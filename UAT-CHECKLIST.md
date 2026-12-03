@@ -117,7 +117,7 @@ attachments/hiding after each row. These rows are specifications, not claims of 
 ## Lifecycle Hooks
 
 `/ul reload <name>` calls that module's `reloadSelf()`, which re-reads the module's config files
-into the running beans (as of UltiTools 6.3.0 a module can no longer replace this step), then logs
+into the running beans (the framework owns this step and modules cannot replace it), then logs
 the framework's own line `Module '<name>' reloaded.`; the command then replies `Module <name> has been reloaded` to its
 sender. `<name>` is the module's runtime name, the `name:` key of its own `plugin.yml` (`UltiSocial`).
 Both lines are framework strings localised by the framework's `language` setting, and so is this
