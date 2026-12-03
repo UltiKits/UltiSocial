@@ -12,8 +12,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - UltiSocial 3.0 requires UltiTools-API 7.1.0 (`api-version: 710`) on Paper 26.3 and Java 25.
 - Friend and blacklist screens now use framework-managed Grid menus. While a menu is open, players
   can rearrange their own items below it. A double-click event never runs an icon action, and a second
-  left-click on the same icon within 250 ms is ignored. Layout, button purposes and left/right/Shift
-  actions are unchanged. Pending requests still close the menu before the command runs on the next tick.
+  left-click on the same icon within 250 ms is ignored. Closing the menu before the next UI tick
+  discards the queued action (for example, the friend is not removed and no confirmation is sent).
+  Layout, button purposes and left/right/Shift actions are unchanged. Pending requests still close
+  the menu before the command runs on the following tick.
 - Built-in English and Chinese messages use Adventure MiniMessage. Old `lang/` customizations are not
   imported: use the [key table](docs/migration-6x-to-7x.md) to copy them to the corresponding
   `plugins/UltiTools/pluginConfig/UltiSocial/messages/<locale>.yml` override, update the tags and

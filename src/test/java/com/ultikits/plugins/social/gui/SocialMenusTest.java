@@ -5,6 +5,7 @@ import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
+import com.ultikits.ultitools.item.DataPatch;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
@@ -12,6 +13,8 @@ import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.ui.GridSession;
 import com.ultikits.ultitools.ui.GridSlot;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.GameMode;
@@ -53,6 +56,32 @@ class SocialMenusTest {
         viewer.setOp(true);
         viewer.setLocale(Locale.US);
         drain();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"小明", "Abcdefghijklmnopq"})
+    void offlineMenuHeadsUseOnlyTheUuidAndStillDisplayTheStoredName(String storedName) {
+        var targetUuid = UUID.randomUUID();
+        module.getDataOperator(FriendshipData.class).insert(
+            FriendshipData.create(viewer.getUniqueId(), targetUuid, storedName));
+        module.getDataOperator(BlacklistData.class).insert(
+            BlacklistData.create(viewer.getUniqueId(), targetUuid, storedName));
+        friends.clearCache(viewer.getUniqueId());
+
+        assertOfflineHead(menus.openFriends(viewer), targetUuid, storedName);
+        assertOfflineHead(menus.openBlacklist(viewer), targetUuid, storedName);
+    }
+
+    @Test
+    void onlineMenuHeadUsesTheLiveProfileRatherThanTheStoredName() {
+        var target = server.addPlayer("Target");
+        module.getDataOperator(FriendshipData.class).insert(
+            FriendshipData.create(viewer.getUniqueId(), target.getUniqueId(), "OldName"));
+        friends.clearCache(viewer.getUniqueId());
+
+        var profile = menuHeadProfile(menus.openFriends(viewer));
+        assertThat(profile.uuid()).isEqualTo(target.getUniqueId());
+        assertThat(profile.name()).isEqualTo(target.getName());
     }
 
     @ParameterizedTest
@@ -244,15 +273,41 @@ class SocialMenusTest {
     @Test
     void sameTickTeleportClicksDoNotMoveTwiceOrReportTwice() {
         var target = linkedTarget();
+        var secondTarget = server.addPlayer("Zebra");
+        assertThat(friends.sendRequest(viewer, secondTarget)).isTrue();
+        assertThat(friends.acceptRequest(secondTarget, viewer.getName())).isTrue();
         target.teleport(target.getLocation().add(8, 0, 0));
+        secondTarget.teleport(secondTarget.getLocation().add(16, 0, 0));
+        drain();
         menus.openFriends(viewer);
         time.advanceTicks(1);
-        click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        assertThat(click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled()).isTrue();
+        assertThat(click(1, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled()).isTrue();
         time.advanceTicks(4);
         assertThat(viewer.getLocation()).isEqualTo(target.getLocation());
         assertThat(friends.canTeleport(viewer.getUniqueId())).isFalse();
         new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.success"), string("player", "Target"));
+        assertThat(viewer.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void closingBeforeTheNextUiTickDiscardsTheQueuedFriendRemoval(boolean closeBeforeTick) {
+        var target = linkedTarget();
+        var session = menus.openFriends(viewer);
+        time.advanceTicks(1);
+        assertThat(click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY).isCancelled()).isTrue();
+        assertThat(session.isOpen()).isTrue();
+        assertThat(friends.areFriends(viewer.getUniqueId(), target.getUniqueId())).isTrue();
+
+        if (closeBeforeTick) viewer.closeInventory();
+        time.advanceTicks(2);
+
+        assertThat(friends.areFriends(viewer.getUniqueId(), target.getUniqueId())).isEqualTo(closeBeforeTick);
+        assertThat(friends.areFriends(target.getUniqueId(), viewer.getUniqueId())).isEqualTo(closeBeforeTick);
+        if (!closeBeforeTick) {
+            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.friend.removed"), string("player", "Target"));
+        }
         assertThat(viewer.nextComponentMessage()).isNull();
     }
 
@@ -375,6 +430,21 @@ class SocialMenusTest {
 
     private String render(com.ultikits.ultitools.text.Text text) {
         return PlainTextComponentSerializer.plainText().serialize(messages.render(text, viewer));
+    }
+
+    private void assertOfflineHead(GridSession session, UUID targetUuid, String storedName) {
+        var profile = menuHeadProfile(session);
+        assertThat(profile.uuid()).isEqualTo(targetUuid);
+        assertThat(profile.name()).isNull();
+        assertThat(render(session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon().name())).contains(storedName);
+    }
+
+    private static ResolvableProfile menuHeadProfile(GridSession session) {
+        var head = session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon();
+        assertThat(head.itemType()).isEqualTo(Material.PLAYER_HEAD.getKey());
+        var patch = head.patches().stream().filter(candidate -> candidate.type().equals(DataComponentTypes.PROFILE))
+            .findFirst().orElseThrow();
+        return (ResolvableProfile) ((DataPatch.Assign<?>) patch).value();
     }
 
     private PlayerMock linkedTarget() {

@@ -80,7 +80,7 @@ find <repo-root>/src/main/java -path '*/gui/*' -name '*.java' -not -path '*/targ
 reading `FriendCommand.java` (13 mappings) and `SocialConfig.java` (19 entries: the previous
 17 plus two opt-in world-notification settings added for `UltiKits/UltiSocial#21`). The historical
 `notifications.friend_join_world` and two unread blacklist-message keys remain removed. The
-`find`-based GUI-source count above returns 1: `SocialMenus.java`, excluded from the coverage gate and covered by the GUI UAT rows.
+`find`-based GUI-source count above returns 1: `SocialMenus.java`, included in the coverage gate and covered by the GUI UAT rows.
 This document's command-row count matches the `@CmdMapping` annotation-site count exactly (13
 against 13).
 
@@ -112,7 +112,9 @@ handler: module enable and reload drive them. There are six `event` rows in tota
 
 ## GUI
 
-Both screens are built by `SocialMenus`, the source excluded from the coverage gate.
+Both screens are built by `SocialMenus`. The Grid discards queued button actions when the viewer
+closes the menu before the next UI tick. For example, a queued friend removal then leaves the
+friendship intact and sends no confirmation.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -121,8 +123,7 @@ Both screens are built by `SocialMenus`, the source excluded from the coverage g
 
 ## Player Presence Notifications
 
-`SocialListener` — class-level `@EventListener`. Three of its four `@EventHandler` methods
-are catalogued here; the fourth routes inventory clicks for the GUI rows.
+`SocialListener` — class-level `@EventListener`. Its three `@EventHandler` methods are catalogued here.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|

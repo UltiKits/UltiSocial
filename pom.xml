@@ -167,21 +167,6 @@
                             <goal>check</goal>
                         </goals>
                         <configuration>
-                            <!-- The GUI layer is verified on a real server through UAT-CHECKLIST.md
-                                 instead of by this gate. Every class this pattern removes must be named
-                                 in the Covers cell of at least one UAT-CHECKLIST.md row.
-                                 This is CheckMojo's own execution-scoped excludes (a sibling of <rules>),
-                                 NOT a top-level <plugin><configuration> block: it filters class files out
-                                 of the bundle before the rule below evaluates it, and only for THIS
-                                 execution; the sibling "report" execution above is untouched, so GUI
-                                 coverage stays visible in the HTML/CSV report. A <rule><excludes>
-                                 entry does not do this for a BUNDLE-element rule: BundleChecker matches
-                                 includes/excludes against the bundle's own name ("UltiSocial"), not
-                                 per-class names, so placing the pattern there is a no-op that silently
-                                 keeps every GUI class in the ratio. -->
-                            <excludes>
-                                <exclude>**/gui/**</exclude>
-                            </excludes>
                             <rules>
                                 <rule>
                                     <element>BUNDLE</element>

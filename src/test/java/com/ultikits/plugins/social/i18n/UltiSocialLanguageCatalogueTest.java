@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @UltiToolsTest(UltiSocial.class)
 class UltiSocialLanguageCatalogueTest {
+    private static final String RETIRED_WRITE_BACK_KEY = "social.log.config.default.save.failed";
     private static final Pattern KEY = Pattern.compile("social(?:\\.[a-z]+)+");
     private static final Pattern SOURCE_LITERAL = Pattern.compile("\"\\{?(social(?:\\.[a-z]+)+)\\}?\"");
     private static final Pattern LEGACY_COLOUR = Pattern.compile("(?i)§|&[0-9a-fk-or](?![a-z])");
@@ -50,7 +51,7 @@ class UltiSocialLanguageCatalogueTest {
     }
 
     @Test
-    void keysReferencedByCodeAndPublishedLegacyMappingsExistInBothLanguages() throws Exception {
+    void codeAndActiveLegacyMappingsUseCatalogueKeysAndRetiredWriteBackIsOnlyDocumented() throws Exception {
         var english = entries("en");
         var root = I18nSourceScanner.moduleRoot();
         try (var files = Files.walk(root.resolve("src/main/java"))) {
@@ -64,7 +65,9 @@ class UltiSocialLanguageCatalogueTest {
         var table = Pattern.compile("(?m)^\\| `(social(?:\\.[a-z]+)+)` \\|")
             .matcher(Files.readString(root.resolve("docs/migration-6x-to-7x.md")))
             .results().map(match -> match.group(1)).toList();
-        assertThat(table).hasSize(95).doesNotHaveDuplicates().allMatch(english::containsKey);
+        assertThat(table).hasSize(95).doesNotHaveDuplicates().contains(RETIRED_WRITE_BACK_KEY);
+        assertThat(english).doesNotContainKey(RETIRED_WRITE_BACK_KEY);
+        assertThat(table).filteredOn(key -> !key.equals(RETIRED_WRITE_BACK_KEY)).allMatch(english::containsKey);
         assertThat(english).containsKeys("social.gamemode.survival", "social.gamemode.creative",
             "social.gamemode.adventure", "social.gamemode.spectator");
     }

@@ -58,9 +58,10 @@ public class SocialMenus {
         return Text.of(messages.key(key), args);
     }
 
-    private ItemSpec.Builder head(UUID uuid, String name) {
+    private static ItemSpec.Builder head(UUID uuid, Player target) {
+        var profile = target != null && target.isOnline() ? target.getPlayerProfile() : Bukkit.createProfile(uuid);
         return ItemSpec.builder(Material.PLAYER_HEAD).data(DataComponentTypes.PROFILE,
-            ResolvableProfile.resolvableProfile(Bukkit.createProfile(uuid, name)));
+            ResolvableProfile.resolvableProfile(profile));
     }
 
     private static void set(Grid.Builder grid, int slot, ItemSpec item, GridAction action) {
@@ -151,10 +152,10 @@ public class SocialMenus {
             Component name = Component.text(nickname == null ? entry.getFriendName() : nickname,
                     online ? NamedTextColor.GREEN : NamedTextColor.GRAY)
                 .decoration(TextDecoration.ITALIC, false);
-            Text marker = entry.isFavorite() ? message("social.gui.favorite.marker") : Text.plain("");
+            Text marker = entry.isFavorite() ? message("social.gui.favorite.star") : Text.plain("");
             Text suffix = nickname == null ? Text.plain("")
                 : message("social.gui.nickname", Arg.string("player", entry.getFriendName()));
-            ItemSpec.Builder item = head(uuid, entry.getFriendName())
+            ItemSpec.Builder item = head(uuid, target)
                 .name(message("social.gui.friend.name", Arg.component("player", name),
                     Arg.text("favorite", marker), Arg.text("nickname", suffix)))
                 .addLore(message(online ? "social.status.online" : "social.status.offline"));
@@ -262,7 +263,8 @@ public class SocialMenus {
         @Override
         void addEntry(Grid.Builder grid, int slot, BlacklistData entry) {
             String name = entry.getBlockedName();
-            ItemSpec.Builder item = head(UUID.fromString(entry.getBlockedUuid()), name)
+            UUID uuid = UUID.fromString(entry.getBlockedUuid());
+            ItemSpec.Builder item = head(uuid, Bukkit.getPlayer(uuid))
                 .name(message("social.gui.block.name", Arg.string("player", name)))
                 .addLore(message("social.gui.blocked.time", Arg.string("time", formatTime(entry.getCreatedTime(), "yyyy-MM-dd HH:mm"))));
             if (entry.getReason() != null && !entry.getReason().isEmpty()) {
