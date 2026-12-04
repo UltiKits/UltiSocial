@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.*;
 
 @DisplayName("BlacklistData Entity Tests")
 class BlacklistDataTest {
+    private static final long CREATED_AT = 1_700_000_000_000L;
 
     @Nested
     @DisplayName("Builder Pattern")
@@ -18,7 +19,7 @@ class BlacklistDataTest {
         void buildWithAllFields() {
             UUID playerUuid = UUID.randomUUID();
             UUID blockedUuid = UUID.randomUUID();
-            long timestamp = System.currentTimeMillis();
+            long timestamp = CREATED_AT;
 
             BlacklistData data = BlacklistData.builder()
                     .playerUuid(playerUuid.toString())
@@ -59,16 +60,12 @@ class BlacklistDataTest {
         void createWithoutReason() {
             UUID playerUuid = UUID.randomUUID();
             UUID blockedUuid = UUID.randomUUID();
-            long beforeCreate = System.currentTimeMillis();
-
-            BlacklistData data = BlacklistData.create(playerUuid, blockedUuid, "BlockedPlayer");
-
-            long afterCreate = System.currentTimeMillis();
+            BlacklistData data = BlacklistData.create(playerUuid, blockedUuid, "BlockedPlayer", null, CREATED_AT);
 
             assertThat(data.getPlayerUuid()).isEqualTo(playerUuid.toString());
             assertThat(data.getBlockedUuid()).isEqualTo(blockedUuid.toString());
             assertThat(data.getBlockedName()).isEqualTo("BlockedPlayer");
-            assertThat(data.getCreatedTime()).isBetween(beforeCreate, afterCreate);
+            assertThat(data.getCreatedTime()).isEqualTo(CREATED_AT);
             assertThat(data.getReason()).isNull();
         }
 
@@ -77,21 +74,18 @@ class BlacklistDataTest {
         void createWithReason() {
             UUID playerUuid = UUID.randomUUID();
             UUID blockedUuid = UUID.randomUUID();
-            long beforeCreate = System.currentTimeMillis();
-
             BlacklistData data = BlacklistData.create(
                     playerUuid,
                     blockedUuid,
                     "BlockedPlayer",
-                    "Spamming"
+                    "Spamming",
+                    CREATED_AT
             );
-
-            long afterCreate = System.currentTimeMillis();
 
             assertThat(data.getPlayerUuid()).isEqualTo(playerUuid.toString());
             assertThat(data.getBlockedUuid()).isEqualTo(blockedUuid.toString());
             assertThat(data.getBlockedName()).isEqualTo("BlockedPlayer");
-            assertThat(data.getCreatedTime()).isBetween(beforeCreate, afterCreate);
+            assertThat(data.getCreatedTime()).isEqualTo(CREATED_AT);
             assertThat(data.getReason()).isEqualTo("Spamming");
         }
     }

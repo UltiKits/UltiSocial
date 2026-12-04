@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.*;
 
 @DisplayName("FriendshipData Entity Tests")
 class FriendshipDataTest {
+    private static final long CREATED_AT = 1_700_000_000_000L;
 
     @Nested
     @DisplayName("Builder Pattern")
@@ -18,7 +19,7 @@ class FriendshipDataTest {
         void buildWithAllFields() {
             UUID playerUuid = UUID.randomUUID();
             UUID friendUuid = UUID.randomUUID();
-            long timestamp = System.currentTimeMillis();
+            long timestamp = CREATED_AT;
 
             FriendshipData data = FriendshipData.builder()
                     .playerUuid(playerUuid.toString())
@@ -118,33 +119,28 @@ class FriendshipDataTest {
         void createFriendship() {
             UUID playerUuid = UUID.randomUUID();
             UUID friendUuid = UUID.randomUUID();
-            long beforeCreate = System.currentTimeMillis();
-
-            FriendshipData data = FriendshipData.create(playerUuid, friendUuid, "NewFriend");
-
-            long afterCreate = System.currentTimeMillis();
+            FriendshipData data = FriendshipData.create(playerUuid, friendUuid, "NewFriend", CREATED_AT);
 
             assertThat(data.getPlayerUuid()).isEqualTo(playerUuid.toString());
             assertThat(data.getFriendUuid()).isEqualTo(friendUuid.toString());
             assertThat(data.getFriendName()).isEqualTo("NewFriend");
-            assertThat(data.getCreatedTime()).isBetween(beforeCreate, afterCreate);
+            assertThat(data.getCreatedTime()).isEqualTo(CREATED_AT);
             assertThat(data.isFavorite()).isFalse();
             assertThat(data.getNickname()).isNull();
         }
 
         @Test
-        @DisplayName("Should create distinct timestamps for sequential creates")
-        void distinctTimestamps() throws InterruptedException {
+        @DisplayName("Should preserve separate creation times")
+        void distinctTimestamps() {
             UUID playerUuid = UUID.randomUUID();
             UUID friendUuid1 = UUID.randomUUID();
             UUID friendUuid2 = UUID.randomUUID();
 
-            FriendshipData data1 = FriendshipData.create(playerUuid, friendUuid1, "Friend1");
-            // Small delay to ensure different timestamp
-            Thread.sleep(2);
-            FriendshipData data2 = FriendshipData.create(playerUuid, friendUuid2, "Friend2");
+            FriendshipData data1 = FriendshipData.create(playerUuid, friendUuid1, "Friend1", CREATED_AT);
+            FriendshipData data2 = FriendshipData.create(playerUuid, friendUuid2, "Friend2", CREATED_AT + 1);
 
-            assertThat(data2.getCreatedTime()).isGreaterThanOrEqualTo(data1.getCreatedTime());
+            assertThat(data1.getCreatedTime()).isEqualTo(CREATED_AT);
+            assertThat(data2.getCreatedTime()).isEqualTo(CREATED_AT + 1);
         }
 
         @Test

@@ -1,9 +1,13 @@
 package com.ultikits.plugins.social.config;
 
-import com.ultikits.plugins.social.i18n.CatalogueText;
-import com.ultikits.plugins.social.i18n.SocialSeams;
-import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.plugins.social.UltiSocial;
+import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.ConfigEntry;
+import com.ultikits.ultitools.testkit.UltiToolsTest;
+import com.ultikits.ultitools.text.Messages;
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.BeforeEach;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,22 +34,17 @@ import static org.assertj.core.api.Assertions.assertThatCode;
  * The positive control comes first on purpose: a check that never fires and a server with no
  * leftover key print the same empty console, so the negative cases below prove nothing on their own.
  */
+@UltiToolsTest(UltiSocial.class)
 @DisplayName("RemovedConfigKeys (UltiKits/UltiSocial#15)")
 class RemovedConfigKeysTest {
 
-    /**
-     * The module, answering {@code i18n} from its English catalogue: the assertions below quote the
-     * English guidance an operator reads under {@code language: en}.
-     */
-    private static final UltiToolsPlugin ENGLISH = englishPlugin();
+    @Autowired private Messages messages;
 
-    private static UltiToolsPlugin englishPlugin() {
-        UltiToolsPlugin plugin = org.mockito.Mockito.mock(UltiToolsPlugin.class);
-        org.mockito.Mockito.when(plugin.i18n(org.mockito.ArgumentMatchers.anyString()))
-                .thenAnswer(CatalogueText.answer("en"));
-        return plugin;
+    @BeforeEach
+    void useEnglish() {
+        ((JavaPlugin) Bukkit.getPluginManager().getPlugin("UltiTools"))
+            .getConfig().set("fallback-language", "en");
     }
-
 
     /** The shape the framework wrote on every server that ran an earlier version. */
     private static final String FILE_WITH_THE_REMOVED_KEY =
@@ -78,7 +77,7 @@ class RemovedConfigKeysTest {
         File file = write(dir, FILE_WITH_THE_REMOVED_KEY);
         List<String> warnings = new ArrayList<String>();
 
-        SocialSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
         assertThat(warnings).hasSize(1);
         String warning = warnings.get(0);
@@ -100,7 +99,7 @@ class RemovedConfigKeysTest {
         File file = write(dir, "notifications:\n  friend_join_world: true\n");
         List<String> warnings = new ArrayList<String>();
 
-        SocialSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
         assertThat(warnings).hasSize(1);
         assertThat(warnings.get(0)).contains("'notifications.friend_join_world'");
@@ -112,7 +111,7 @@ class RemovedConfigKeysTest {
         File file = write(dir, FILE_WITHOUT_THE_REMOVED_KEY);
         List<String> warnings = new ArrayList<String>();
 
-        SocialSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
         assertThat(warnings).isEmpty();
     }
@@ -123,11 +122,11 @@ class RemovedConfigKeysTest {
         List<String> warnings = new ArrayList<String>();
         File file = write(dir, "messages:\n  player_blocked: '&cBlocked {PLAYER}'\n  player_unblocked: 'x'\n");
 
-        SocialSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
         assertThat(warnings).hasSize(2);
         assertThat(warnings.get(0)).contains("'messages.player_blocked'").contains(file.getPath())
-                .contains("UltiKits/UltiSocial#23").contains("language file");
+                .contains("UltiKits/UltiSocial#23").contains("messages/en.yml").contains("social.player.blocked").contains("social.player.unblocked");
         assertThat(warnings.get(1)).contains("'messages.player_unblocked'").contains("UltiKits/UltiSocial#23");
     }
 
@@ -138,10 +137,10 @@ class RemovedConfigKeysTest {
         File unparseable = write(dir, "notifications:\n  friend_join_world: [unclosed\n");
 
         assertThatCode(() -> {
-            SocialSeams.warnAboutLeftovers(new File(dir, "absent.yml"), warnings::add, ENGLISH);
-            SocialSeams.warnAboutLeftovers(null, warnings::add, ENGLISH);
-            SocialSeams.warnAboutLeftovers(dir, warnings::add, ENGLISH);
-            SocialSeams.warnAboutLeftovers(unparseable, warnings::add, ENGLISH);
+            RemovedConfigKeys.warnAboutLeftovers(new File(dir, "absent.yml"), warnings::add, messages);
+            RemovedConfigKeys.warnAboutLeftovers(null, warnings::add, messages);
+            RemovedConfigKeys.warnAboutLeftovers(dir, warnings::add, messages);
+            RemovedConfigKeys.warnAboutLeftovers(unparseable, warnings::add, messages);
         }).doesNotThrowAnyException();
 
         assertThat(warnings).isEmpty();
@@ -174,7 +173,7 @@ class RemovedConfigKeysTest {
         File file = write(dir, FILE_WITH_THE_REMOVED_KEY);
         List<String> warnings = new ArrayList<String>();
 
-        SocialSeams.warnAboutLeftovers(file, warnings::add, ENGLISH);
+        RemovedConfigKeys.warnAboutLeftovers(file, warnings::add, messages);
 
         assertThat(warnings).hasSize(1);
         assertThat(warnings.get(0)).contains(file.getPath()).contains("'notifications.friend_join_world'");

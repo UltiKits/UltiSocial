@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.*;
 
 @DisplayName("FriendRequest Entity Tests")
 class FriendRequestTest {
+    private static final long NOW = 1_700_000_000_000L;
 
     @Nested
     @DisplayName("Constructor")
@@ -18,7 +19,7 @@ class FriendRequestTest {
         void createWithAllFields() {
             UUID sender = UUID.randomUUID();
             UUID receiver = UUID.randomUUID();
-            long timestamp = System.currentTimeMillis();
+            long timestamp = NOW;
 
             FriendRequest request = new FriendRequest(sender, "Sender", receiver, timestamp);
 
@@ -38,16 +39,12 @@ class FriendRequestTest {
         void createRequest() {
             UUID sender = UUID.randomUUID();
             UUID receiver = UUID.randomUUID();
-            long beforeCreate = System.currentTimeMillis();
-
-            FriendRequest request = FriendRequest.create(sender, "TestSender", receiver);
-
-            long afterCreate = System.currentTimeMillis();
+            FriendRequest request = FriendRequest.create(sender, "TestSender", receiver, NOW);
 
             assertThat(request.getSender()).isEqualTo(sender);
             assertThat(request.getSenderName()).isEqualTo("TestSender");
             assertThat(request.getReceiver()).isEqualTo(receiver);
-            assertThat(request.getTimestamp()).isBetween(beforeCreate, afterCreate);
+            assertThat(request.getTimestamp()).isEqualTo(NOW);
         }
     }
 
@@ -61,10 +58,11 @@ class FriendRequestTest {
             FriendRequest request = FriendRequest.create(
                     UUID.randomUUID(),
                     "Sender",
-                    UUID.randomUUID()
+                    UUID.randomUUID(),
+                    NOW
             );
 
-            boolean expired = request.isExpired(60);
+            boolean expired = request.isExpired(60, NOW);
 
             assertThat(expired).isFalse();
         }
@@ -72,7 +70,7 @@ class FriendRequestTest {
         @Test
         @DisplayName("Should be expired for old request")
         void expiredOld() {
-            long oldTimestamp = System.currentTimeMillis() - 120000; // 2 minutes ago
+            long oldTimestamp = NOW - 120_000;
             FriendRequest request = new FriendRequest(
                     UUID.randomUUID(),
                     "Sender",
@@ -80,15 +78,15 @@ class FriendRequestTest {
                     oldTimestamp
             );
 
-            boolean expired = request.isExpired(60); // 60 second timeout
+            boolean expired = request.isExpired(60, NOW);
 
             assertThat(expired).isTrue();
         }
 
         @Test
-        @DisplayName("Should be expired exactly at timeout")
-        void expiredExact() {
-            long exactTimestamp = System.currentTimeMillis() - 60001; // Just over 60 seconds
+        @DisplayName("Should expire only after the timeout")
+        void expiresAfterTimeout() {
+            long exactTimestamp = NOW - 60_000;
             FriendRequest request = new FriendRequest(
                     UUID.randomUUID(),
                     "Sender",
@@ -96,15 +94,14 @@ class FriendRequestTest {
                     exactTimestamp
             );
 
-            boolean expired = request.isExpired(60);
-
-            assertThat(expired).isTrue();
+            assertThat(request.isExpired(60, NOW)).isFalse();
+            assertThat(request.isExpired(60, NOW + 1)).isTrue();
         }
 
         @Test
         @DisplayName("Should not be expired just before timeout")
         void notExpiredJustBefore() {
-            long recentTimestamp = System.currentTimeMillis() - 30000; // 30 seconds ago
+            long recentTimestamp = NOW - 59_999;
             FriendRequest request = new FriendRequest(
                     UUID.randomUUID(),
                     "Sender",
@@ -112,7 +109,7 @@ class FriendRequestTest {
                     recentTimestamp
             );
 
-            boolean expired = request.isExpired(60);
+            boolean expired = request.isExpired(60, NOW);
 
             assertThat(expired).isFalse();
         }
@@ -317,28 +314,22 @@ class FriendRequestTest {
 
         @Test
         @DisplayName("Should handle zero timeout")
-        void zeroTimeout() throws Exception {
-            FriendRequest request = FriendRequest.create(UUID.randomUUID(), "S", UUID.randomUUID());
-            // Set timestamp 1ms in the past to guarantee diff > 0
-            java.lang.reflect.Field tsField = FriendRequest.class.getDeclaredField("timestamp");
-            tsField.setAccessible(true); // NOPMD
-            tsField.setLong(request, System.currentTimeMillis() - 1);
+        void zeroTimeout() {
+            FriendRequest request = FriendRequest.create(UUID.randomUUID(), "S", UUID.randomUUID(), NOW);
 
-            boolean expired = request.isExpired(0);
-
-            // timestamp diff (>=1ms) > 0 * 1000 = 0, so should be true
-            assertThat(expired).isTrue();
+            assertThat(request.isExpired(0, NOW)).isFalse();
+            assertThat(request.isExpired(0, NOW + 1)).isTrue();
         }
 
         @Test
         @DisplayName("Should handle very large timeout")
         void largeTimeout() {
-            long oldTimestamp = System.currentTimeMillis() - 3600000; // 1 hour ago
+            long oldTimestamp = NOW - 3_600_000;
             FriendRequest request = new FriendRequest(
                     UUID.randomUUID(), "S", UUID.randomUUID(), oldTimestamp);
 
             // 2 hour timeout
-            boolean expired = request.isExpired(7200);
+            boolean expired = request.isExpired(7200, NOW);
 
             assertThat(expired).isFalse();
         }

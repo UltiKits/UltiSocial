@@ -46,13 +46,19 @@ public class FriendshipData extends BaseDataEntity<String> {
     
     /**
      * Create a new friendship.
+     * @deprecated Use {@link #create(UUID, UUID, String, long)} with an explicit timestamp.
      */
+    @Deprecated
     public static FriendshipData create(UUID playerUuid, UUID friendUuid, String friendName) {
+        return create(playerUuid, friendUuid, friendName, System.currentTimeMillis());
+    }
+
+    public static FriendshipData create(UUID playerUuid, UUID friendUuid, String friendName, long createdTime) {
         return FriendshipData.builder()
             .playerUuid(playerUuid.toString())
             .friendUuid(friendUuid.toString())
             .friendName(friendName)
-            .createdTime(System.currentTimeMillis())
+            .createdTime(createdTime)
             .favorite(false)
             .build();
     }
