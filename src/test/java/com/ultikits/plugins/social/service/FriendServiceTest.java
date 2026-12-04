@@ -25,6 +25,7 @@ import com.ultikits.ultitools.interfaces.Query;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -41,7 +42,7 @@ import static org.mockito.Mockito.*;
 @UltiToolsTest(UltiSocial.class)
 @DisplayName("FriendService Tests")
 class FriendServiceTest {
-    private static final Clock CLOCK = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2025-01-01T12:00:00Z"), ZoneOffset.UTC);
 
     private FriendService service;
     private SocialConfig config;
@@ -171,6 +172,7 @@ class FriendServiceTest {
             assertThat(requests).hasSize(1);
             assertThat(requests.get(0).getSender()).isEqualTo(playerUuid);
             assertThat(requests.get(0).getSenderName()).isEqualTo("TestPlayer");
+            assertThat(requests.get(0).getTimestamp()).isEqualTo(CLOCK.millis());
         }
 
         @Test
@@ -302,7 +304,10 @@ class FriendServiceTest {
             boolean result = service.acceptRequest(friend, "TestPlayer");
 
             assertThat(result).isTrue();
-            verify(friendDataOperator, times(2)).insert(any(FriendshipData.class));
+            var friendship = ArgumentCaptor.forClass(FriendshipData.class);
+            verify(friendDataOperator, times(2)).insert(friendship.capture());
+            assertThat(friendship.getAllValues()).extracting(FriendshipData::getCreatedTime)
+                .containsExactly(CLOCK.millis(), CLOCK.millis());
         }
 
         @Test
@@ -867,7 +872,9 @@ class FriendServiceTest {
             boolean result = service.addToBlacklist(player, friend, null);
 
             assertThat(result).isTrue();
-            verify(blacklistDataOperator).insert(any(BlacklistData.class));
+            var entry = ArgumentCaptor.forClass(BlacklistData.class);
+            verify(blacklistDataOperator).insert(entry.capture());
+            assertThat(entry.getValue().getCreatedTime()).isEqualTo(CLOCK.millis());
         }
 
         @Test

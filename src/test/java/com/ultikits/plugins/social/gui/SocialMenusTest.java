@@ -7,6 +7,7 @@ import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.item.DataPatch;
 import com.ultikits.ultitools.item.ItemRenderer;
+import com.ultikits.ultitools.item.ItemSpec;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.beans.BeanOverrides;
 import com.ultikits.ultitools.testkit.beans.ConfigureTestBeans;
@@ -18,6 +19,8 @@ import com.ultikits.ultitools.ui.GridSession;
 import com.ultikits.ultitools.ui.GridSlot;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.GameMode;
@@ -86,8 +89,7 @@ class SocialMenusTest {
         assertFriendHeadCustomName(friendSession, storedName);
         var blockSession = menus.openBlacklist(viewer);
         assertOfflineHeadProfile(blockSession, targetUuid);
-        assertThat(render(blockSession.current().item(GridSlot.ofIndex(0)).orElseThrow().icon().name()))
-            .isEqualTo("✖ " + storedName);
+        assertBlacklistHeadCustomName(blockSession.current().item(GridSlot.ofIndex(0)).orElseThrow().icon(), storedName);
     }
 
     @Test
@@ -100,6 +102,21 @@ class SocialMenusTest {
         var profile = menuHeadProfile(menus.openFriends(viewer));
         assertThat(profile.uuid()).isEqualTo(target.getUniqueId());
         assertThat(profile.name()).isEqualTo(target.getName());
+    }
+
+    @Test
+    void onlineBlacklistHeadKeepsTheColoredPrefixAndStoredNameOverTheProfileName() {
+        var target = server.addPlayer("Target");
+        String storedName = "OldName";
+        module.getDataOperator(BlacklistData.class).insert(
+            BlacklistData.create(viewer.getUniqueId(), target.getUniqueId(), storedName, null, 0L));
+        friends.clearCache(viewer.getUniqueId());
+
+        var session = menus.openBlacklist(viewer);
+        var profile = menuHeadProfile(session);
+        assertThat(profile.uuid()).isEqualTo(target.getUniqueId());
+        assertThat(profile.name()).isEqualTo(target.getName());
+        assertBlacklistHeadCustomName(session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon(), storedName);
     }
 
     @ParameterizedTest
@@ -213,7 +230,7 @@ class SocialMenusTest {
         int withReason = 0;
         for (int slot = 0; slot < 3; slot++) {
             var icon = session.current().item(GridSlot.ofIndex(slot)).orElseThrow().icon();
-            assertThat(render(icon.name())).isEqualTo("✖ Blocked");
+            assertBlacklistHeadCustomName(icon, "Blocked");
             var lore = icon.lore().stream().map(this::render).toList();
             assertThat(lore).startsWith("Blocked: " + timestamp).endsWith("", "Left-click: Unblock player",
                 "Once unblocked, they can be added as a friend again");
@@ -480,6 +497,12 @@ class SocialMenusTest {
         var customName = itemRenderer.render(spec, viewer).getData(DataComponentTypes.CUSTOM_NAME);
         assertThat(customName).as("Paper player head custom name for %s", expected).isNotNull();
         assertThat(PlainTextComponentSerializer.plainText().serialize(customName)).isEqualTo(expected);
+    }
+
+    private void assertBlacklistHeadCustomName(ItemSpec spec, String storedName) {
+        var expected = MiniMessage.miniMessage().deserialize("<!italic><red>✖ <white><player>",
+            Placeholder.unparsed("player", storedName));
+        assertThat(itemRenderer.render(spec, viewer).getData(DataComponentTypes.CUSTOM_NAME)).isEqualTo(expected);
     }
 
     private static ResolvableProfile menuHeadProfile(GridSession session) {

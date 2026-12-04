@@ -64,7 +64,9 @@ public class BlacklistData extends BaseDataEntity<String> {
      * @param blockedUuid UUID of the player being blocked
      * @param blockedName Name of the player being blocked
      * @return new BlacklistData instance
+     * @deprecated Use {@link #create(UUID, UUID, String, String, long)} with an explicit timestamp.
      */
+    @Deprecated
     public static BlacklistData create(UUID playerUuid, UUID blockedUuid, String blockedName) {
         return create(playerUuid, blockedUuid, blockedName, null);
     }
@@ -77,7 +79,9 @@ public class BlacklistData extends BaseDataEntity<String> {
      * @param blockedName Name of the player being blocked
      * @param reason Reason for blocking
      * @return new BlacklistData instance
+     * @deprecated Use {@link #create(UUID, UUID, String, String, long)} with an explicit timestamp.
      */
+    @Deprecated
     public static BlacklistData create(UUID playerUuid, UUID blockedUuid, String blockedName, String reason) {
         return create(playerUuid, blockedUuid, blockedName, reason, System.currentTimeMillis());
     }

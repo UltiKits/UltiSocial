@@ -22,7 +22,9 @@ public class FriendRequest {
     
     /**
      * Check if request has expired.
+     * @deprecated Use {@link #isExpired(int, long)} with the current time from the caller's clock.
      */
+    @Deprecated
     public boolean isExpired(int timeoutSeconds) {
         return isExpired(timeoutSeconds, System.currentTimeMillis());
     }
@@ -33,7 +35,9 @@ public class FriendRequest {
     
     /**
      * Create a new friend request.
+     * @deprecated Use {@link #create(UUID, String, UUID, long)} with an explicit timestamp.
      */
+    @Deprecated
     public static FriendRequest create(UUID sender, String senderName, UUID receiver) {
         return create(sender, senderName, receiver, System.currentTimeMillis());
     }
