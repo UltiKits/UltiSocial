@@ -27,7 +27,7 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 
 ## 📦 安装
 
-1. 使用 Paper 26.3 与 Java 25，并安装 UltiTools-API 7.1.0 或更高版本。本模块声明 `api-version: 710`，更早的框架会拒绝加载它
+1. 安装 UltiTools-API 7.1.0 或更高版本。本模块声明 `api-version: 710`，更早的框架会拒绝加载它
 2. 将 `UltiSocial.jar` 放入 `plugins/UltiTools/plugins/` 目录
 3. 重启服务器以加载模块（`/ul reload` 只重新读取配置，不会加载新的模块 jar）
 
@@ -297,7 +297,7 @@ After changing a friendship or block on another server, close and reopen the fri
 
 ## 📊 变更日志
 
-### 未发布 / Unreleased
+### v3.0.0 (2026-12-07)
 
 - 需要 UltiTools-API 7.1.0 或更高版本（`api-version: 710`）
 

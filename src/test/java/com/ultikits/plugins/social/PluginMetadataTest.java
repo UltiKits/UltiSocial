@@ -76,6 +76,16 @@ class PluginMetadataTest {
         return Paths.get(name);
     }
 
+    /** The project's own {@code <version>} element ({@code /project/version}) read from {@code pom.xml}. */
+    static String pomProjectVersion() throws Exception {
+        javax.xml.parsers.DocumentBuilderFactory factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.w3c.dom.Document pom = factory.newDocumentBuilder().parse(projectFile("pom.xml").toFile());
+        String version = javax.xml.xpath.XPathFactory.newInstance().newXPath().evaluate("/project/version", pom).trim();
+        assertThat(version).as("control: pom.xml declares a project version").isNotEmpty();
+        return version;
+    }
+
     private static String read(Path path) throws IOException {
         return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
     }
@@ -100,7 +110,8 @@ class PluginMetadataTest {
 
         assertThat(yml.getInt("api-version", -1)).as("api-version").isEqualTo(REQUIRED_API_VERSION);
         assertThat(yml.getString("source-language")).isEqualTo("zh");
-        assertThat(yml.getString("version")).isEqualTo("3.0.0-SNAPSHOT");
+        // The version is Maven-filtered from the pom, so it must equal the pom's own project version.
+        assertThat(yml.getString("version")).as("plugin.yml version").isEqualTo(pomProjectVersion());
     }
 
     @Test
