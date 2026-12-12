@@ -183,6 +183,11 @@ public class FriendService {
                 messages.send(receiver, ConfigTextDefaults.MAX_FRIENDS_MESSAGE.text(messages, config.getMaxFriendsMessage()));
                 return false;
             }
+            if (sending.size() >= config.getMaxFriends()) {
+                messages.send(receiver, messages.key("social.sender.friends.full"),
+                    Arg.string("player", request.getSenderName()));
+                return false;
+            }
             long now = clock.millis();
             dataOperator.insertAll(List.of(
                 FriendshipData.create(receiverUuid, senderUuid, request.getSenderName(), now),

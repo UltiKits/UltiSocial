@@ -294,6 +294,32 @@ class FriendServiceTest {
     }
 
     @Test
+    void checksSenderCapacityAtAcceptance() {
+        PlayerMock third = server.addPlayer("Third");
+        try {
+            var rows = module.getDataOperator(FriendshipData.class);
+            for (int i = 0; i < 49; i++) {
+                rows.insert(FriendshipData.create(playerUuid, UUID.randomUUID(), "Friend" + i, CLOCK.millis()));
+            }
+            registeredService.clearCache(playerUuid);
+            assertThat(registeredService.getFriendCount(playerUuid)).isEqualTo(49);
+            assertThat(registeredService.sendRequest(player, friend)).isTrue();
+            assertThat(registeredService.sendRequest(player, third)).isTrue();
+            assertThat(registeredService.acceptRequest(friend, player.getName())).isTrue();
+            assertThat(registeredService.getFriendCount(playerUuid)).isEqualTo(50);
+            drain(third);
+
+            assertThat(registeredService.acceptRequest(third, player.getName())).isFalse();
+            assertMessage(third, "social.sender.friends.full", Arg.string("player", player.getName()));
+            assertThat(registeredService.getFriendCount(playerUuid)).isEqualTo(50);
+            assertThat(registeredService.getFriendCount(third.getUniqueId())).isZero();
+            assertThat(registeredService.getPendingRequests(third.getUniqueId())).hasSize(1);
+        } finally {
+            third.disconnect();
+        }
+    }
+
+    @Test
     void rollsBackSecondInsertAndRetries() {
         assertThat(service.sendRequest(player, friend)).isTrue();
         drain(player);
