@@ -293,6 +293,37 @@ class FriendServiceTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void expiredRequestDoesNotBlockEitherDirection(boolean reverse) throws Exception {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        Clock later = Clock.offset(CLOCK, java.time.Duration.ofSeconds(61));
+        setField(service, "clock", later);
+
+        PlayerMock from = reverse ? friend : player;
+        PlayerMock to = reverse ? player : friend;
+        assertThat(service.sendRequest(from, to)).isTrue();
+        assertThat(service.getPendingRequests(to.getUniqueId())).containsExactly(
+            FriendRequest.create(from.getUniqueId(), from.getName(), to.getUniqueId(), later.millis()));
+        assertThat(service.getPendingRequests(from.getUniqueId())).isEmpty();
+        verify(friendDataOperator, never()).insertAll(anyList());
+    }
+
+    @Test
+    void reverseRequestReturnsAcceptanceFailure() {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        List<FriendshipData> full = new ArrayList<>();
+        for (int i = 0; i < config.getMaxFriends(); i++) {
+            full.add(FriendshipData.create(playerUuid, UUID.randomUUID(), "Friend" + i, CLOCK.millis()));
+        }
+        service.getFriends(friendUuid);
+        when(friendQuery.list()).thenReturn(List.of()).thenReturn(full);
+
+        assertThat(service.sendRequest(friend, player)).isFalse();
+        assertThat(service.getPendingRequests(friendUuid)).hasSize(1);
+        verify(friendDataOperator, never()).insertAll(anyList());
+    }
+
     @Test
     void checksSenderCapacityAtAcceptance() {
         PlayerMock third = server.addPlayer("Third");

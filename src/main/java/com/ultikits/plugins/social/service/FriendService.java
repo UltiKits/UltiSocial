@@ -107,9 +107,12 @@ public class FriendService {
             return false;
         }
         
-        // Check if request already pending
+        long now = clock.millis();
+        int timeout = config.getRequestTimeout();
+        // Remove only this pair's stale requests so deny still sees unrelated entries.
         List<FriendRequest> requests = pendingRequests.computeIfAbsent(receiverUuid,
                 ignored -> new CopyOnWriteArrayList<>());
+        requests.removeIf(req -> req.getSender().equals(senderUuid) && req.isExpired(timeout, now));
         for (FriendRequest req : requests) {
             if (req.getSender().equals(senderUuid)) {
                 messages.send(sender, messages.key("social.already.sent.request"), Arg.string("player", receiver.getName()));
@@ -120,17 +123,16 @@ public class FriendService {
         // Check if receiver has sent request to sender (auto-accept)
         List<FriendRequest> senderRequests = pendingRequests.get(senderUuid);
         if (senderRequests != null) {
+            senderRequests.removeIf(req -> req.getSender().equals(receiverUuid) && req.isExpired(timeout, now));
             for (FriendRequest req : senderRequests) {
                 if (req.getSender().equals(receiverUuid)) {
-                    // Auto accept - both want to be friends
-                    acceptRequest(sender, receiver.getName());
-                    return true;
+                    return acceptValidRequest(sender, receiver.getName(), senderRequests, req, now);
                 }
             }
         }
         
         // Add request
-        requests.add(FriendRequest.create(senderUuid, sender.getName(), receiverUuid, clock.millis()));
+        requests.add(FriendRequest.create(senderUuid, sender.getName(), receiverUuid, now));
         
         messages.send(sender, ConfigTextDefaults.REQUEST_SENT_MESSAGE.player(
             messages, config.getRequestSentMessage(), receiver.getName()));
@@ -161,11 +163,18 @@ public class FriendService {
             }
         }
         
-        if (request == null || request.isExpired(config.getRequestTimeout(), clock.millis())) {
+        long now = clock.millis();
+        if (request == null || request.isExpired(config.getRequestTimeout(), now)) {
             messages.send(receiver, messages.key("social.request.expired"));
             return false;
         }
         
+        return acceptValidRequest(receiver, senderName, requests, request, now);
+    }
+
+    private boolean acceptValidRequest(Player receiver, String senderName, List<FriendRequest> requests,
+                                       FriendRequest request, long now) {
+        UUID receiverUuid = receiver.getUniqueId();
         // A previous commit may have succeeded without returning confirmation.
         UUID senderUuid = request.getSender();
         List<FriendshipData> receiving = storedFriends(receiverUuid);
@@ -188,7 +197,6 @@ public class FriendService {
                     Arg.string("player", request.getSenderName()));
                 return false;
             }
-            long now = clock.millis();
             dataOperator.insertAll(List.of(
                 FriendshipData.create(receiverUuid, senderUuid, request.getSenderName(), now),
                 FriendshipData.create(senderUuid, receiverUuid, receiver.getName(), now)));
