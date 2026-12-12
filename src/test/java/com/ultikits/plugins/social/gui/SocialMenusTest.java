@@ -24,6 +24,9 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.GameMode;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -32,7 +35,9 @@ import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -324,6 +329,65 @@ class SocialMenusTest {
         assertThat(viewer.nextComponentMessage()).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({"command,false", "menu,false", "bukkit,false", "command,true", "menu,true"})
+    void cancelledTeleportAllowsImmediateRetry(String source, boolean relocate) throws ReflectiveOperationException {
+        if (!source.equals("bukkit")) {
+            checkCancelledTeleport(source, relocate);
+            return;
+        }
+        var service = SocialMenus.class.getDeclaredField("teleportService");
+        service.setAccessible(true);
+        var original = service.get(menus);
+        try {
+            service.set(menus, null);
+            checkCancelledTeleport(source, relocate);
+        } finally {
+            service.set(menus, original);
+        }
+    }
+
+    private void checkCancelledTeleport(String source, boolean relocate) {
+        var target = linkedTarget();
+        target.teleport(target.getLocation().add(6, 0, 0));
+        var start = viewer.getLocation();
+        var safeLocation = start.clone().add(0, 0, 8);
+        server.getPluginManager().registerEvents(new Listener() {
+            private boolean first = true;
+
+            @EventHandler
+            public void cancelFirst(PlayerTeleportEvent event) {
+                if (first && event.getPlayer().equals(viewer)) {
+                    first = false;
+                    event.setCancelled(true);
+                    if (relocate) viewer.teleport(safeLocation);
+                }
+            }
+        }, MockBukkit.createMockPlugin());
+
+        attemptTeleport(source);
+        assertThat(viewer.getLocation()).isEqualTo(relocate ? safeLocation : start);
+        assertThat(friends.getRemainingCooldown(viewer.getUniqueId())).isZero();
+        assertThat(viewer.nextComponentMessage()).isNull();
+
+        attemptTeleport(source);
+        assertThat(viewer.getLocation()).isEqualTo(target.getLocation());
+        assertThat(friends.getRemainingCooldown(viewer.getUniqueId())).isEqualTo(30);
+        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.success"), string("player", "Target"));
+        assertThat(viewer.nextComponentMessage()).isNull();
+    }
+
+    private void attemptTeleport(String source) {
+        if (source.equals("command")) {
+            assertThat(server.dispatchCommand(viewer, "friend tp Target")).isTrue();
+        } else {
+            menus.openFriends(viewer);
+            time.advanceTicks(1);
+            click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        }
+        time.advanceTicks(3);
+    }
+
     @Test
     void sameTickTeleportClicksDoNotMoveTwiceOrReportTwice() {
         var target = linkedTarget();
@@ -341,6 +405,27 @@ class SocialMenusTest {
         assertThat(viewer.getLocation()).isEqualTo(target.getLocation());
         assertThat(friends.canTeleport(viewer.getUniqueId())).isFalse();
         new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.success"), string("player", "Target"));
+        assertThat(viewer.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void ordinaryRightClickPreservesBothRowsWhenFriendIsOffline(boolean onlineAtRender) {
+        var target = linkedTarget();
+        if (!onlineAtRender) target.disconnect();
+        menus.openFriends(viewer);
+        time.advanceTicks(1);
+        if (onlineAtRender) target.disconnect();
+        drain();
+
+        click(0, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
+        time.advanceTicks(2);
+
+        var rows = module.getDataOperator(FriendshipData.class);
+        assertThat(rows.query().where("player_uuid").eq(viewer.getUniqueId().toString()).list()).hasSize(1);
+        assertThat(rows.query().where("player_uuid").eq(target.getUniqueId().toString()).list()).hasSize(1);
+        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.friend.not.online"),
+            string("player", "Target"));
         assertThat(viewer.nextComponentMessage()).isNull();
     }
 
@@ -405,10 +490,8 @@ class SocialMenusTest {
         drain();
         menus.openFriends(viewer);
         time.advanceTicks(1);
-        var kind = online ? ClickType.SHIFT_RIGHT : ClickType.RIGHT;
-        var action = online ? InventoryAction.MOVE_TO_OTHER_INVENTORY : InventoryAction.PICKUP_HALF;
-        click(0, kind, action);
-        click(0, kind, action);
+        click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
         time.advanceTicks(2);
         var assertions = new MessageAssertions(messages);
         assertions.assertMessage(viewer, messages.key("social.friend.removed"), string("player", "Target"));
