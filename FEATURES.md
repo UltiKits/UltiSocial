@@ -110,6 +110,8 @@ handler: module enable and reload drive them. There are six `event` rows in tota
 | ultisocial.friend.tp | Teleport the sender to an online friend, subject to `tp_to_friend.enabled` and a per-sender cooldown (`tp_to_friend.cooldown`); uses the framework's `TeleportService` if a bean is available, otherwise falls back to `Player#teleport` directly. Every reply (disabled, not a friend, offline, cooldown, success) comes from the language file | command | `/friend tp <player>` | ultisocial.use | player | player | brief | FriendCommand#teleportToFriend, FriendService#canTeleport |
 | ultisocial.friend.unblock | Remove a player from the sender's blacklist by name. Replies use the language file; the configuration key `messages.player_unblocked`, which nothing ever read, is removed (`UltiKits/UltiSocial#23`) | command | `/friend unblock <player>` | ultisocial.use | player | player | brief | FriendCommand#unblockPlayer, FriendService#unblockByName |
 
+Unblocking from the menu or command deletes all rows for the selected blocker and blocked UUIDs. Success requires a positive delete count and a storage check that finds no remaining row for that direction.
+
 The remove, tp, msg and unblock subcommands refuse an ambiguous stored name and tell the sender when multiple UUIDs match, ignoring case.
 
 ## GUI

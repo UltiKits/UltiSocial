@@ -74,6 +74,34 @@ class FriendCommandTest {
     }
 
     @Test
+    void staleUnblockDoesNotClaimADeletion() {
+        var owner = player.getUniqueId();
+        var rows = module.getDataOperator(BlacklistData.class);
+        rows.insert(BlacklistData.create(owner, target.getUniqueId(), "Target", null, 1L));
+        friends.clearCache(owner);
+        rows.delById(friends.getBlacklist(owner).getFirst().getId());
+        run(player, "unblock Target");
+        reply(player, "social.unblock.failed");
+        assertThat(friends.getBlacklist(owner)).isEmpty();
+    }
+
+    @Test
+    void unblockDeletesEveryDuplicateOnlyInTheRequestedDirection() {
+        var owner = player.getUniqueId();
+        var blocked = target.getUniqueId();
+        var rows = module.getDataOperator(BlacklistData.class);
+        rows.insert(BlacklistData.create(owner, blocked, "Target", null, 1L));
+        rows.insert(BlacklistData.create(owner, blocked, "Target", null, 2L));
+        rows.insert(BlacklistData.create(blocked, owner, "Tester", null, 3L));
+        friends.clearCache(owner);
+        assertThat(friends.getBlacklist(owner)).hasSize(1);
+        run(player, "unblock Target");
+        reply(player, "social.player.unblocked", string("player", "Target"));
+        assertThat(rows.query().where("player_uuid").eq(owner.toString()).list()).isEmpty();
+        assertThat(rows.query().where("player_uuid").eq(blocked.toString()).list()).hasSize(1);
+    }
+
+    @Test
     void ambiguousUnblockLeavesBothPlayersBlocked() {
         var owner = player.getUniqueId();
         var rows = module.getDataOperator(BlacklistData.class);

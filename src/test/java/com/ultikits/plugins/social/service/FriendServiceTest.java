@@ -1127,6 +1127,13 @@ class FriendServiceTest {
     @Nested
     @DisplayName("Blacklist Operations")
     class BlacklistOperations {
+        @Test
+        void unblockRefusesSuccessWhenARowRemains() {
+            when(blacklistQuery.exists()).thenReturn(true);
+            when(blacklistQuery.delete()).thenReturn(1);
+            assertThat(service.removeFromBlacklist(playerUuid, friendUuid)).isFalse();
+            verify(blacklistQuery).delete();
+        }
 
         @Test
         @DisplayName("Should add player to blacklist")
@@ -1171,10 +1178,11 @@ class FriendServiceTest {
             when(blacklistQuery.list()).thenReturn(
                     new ArrayList<>(Collections.singletonList(blacklist)));
 
+            when(blacklistQuery.delete()).thenReturn(2);
             boolean result = service.removeFromBlacklist(player, "TestFriend");
 
             assertThat(result).isTrue();
-            verify(blacklistDataOperator).delById("blacklist-id");
+            verify(blacklistQuery).delete();
         }
 
         @Test
@@ -1276,7 +1284,6 @@ class FriendServiceTest {
         @Test
         @DisplayName("Should remove from blacklist by UUID")
         void removeFromBlacklistByUuid() {
-            when(blacklistQuery.exists()).thenReturn(true);
             when(blacklistQuery.delete()).thenReturn(1);
 
             boolean result = service.removeFromBlacklist(playerUuid, friendUuid);
@@ -1288,7 +1295,7 @@ class FriendServiceTest {
         @Test
         @DisplayName("Should return false when removing non-existent blacklist entry by UUID")
         void removeNonExistentByUuid() {
-            when(blacklistQuery.exists()).thenReturn(false);
+            when(blacklistQuery.delete()).thenReturn(0);
 
             boolean result = service.removeFromBlacklist(playerUuid, friendUuid);
 
@@ -1345,7 +1352,6 @@ class FriendServiceTest {
         @Test
         @DisplayName("Should clear blacklist cache after removing by UUID")
         void clearCacheAfterRemoveByUuid() {
-            when(blacklistQuery.exists()).thenReturn(true);
             when(blacklistQuery.delete()).thenReturn(1);
 
             // Pre-populate cache

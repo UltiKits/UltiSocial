@@ -599,7 +599,7 @@ public class FriendService {
         return unblockByName(blocker.getUniqueId(), blockedName) == UnblockResult.REMOVED;
     }
 
-    public enum UnblockResult { REMOVED, NOT_FOUND, AMBIGUOUS }
+    public enum UnblockResult { REMOVED, NOT_FOUND, AMBIGUOUS, FAILED }
 
     public UnblockResult unblockByName(UUID blockerUuid, String blockedName) {
         var matches = getBlacklist(blockerUuid).stream()
@@ -610,9 +610,8 @@ public class FriendService {
         if (matches.size() > 1) {
             return UnblockResult.AMBIGUOUS;
         }
-        blacklistDataOperator.delById(matches.getFirst().getId());
-        blacklistCache.remove(blockerUuid);
-        return UnblockResult.REMOVED;
+        UUID blockedUuid = UUID.fromString(matches.getFirst().getBlockedUuid());
+        return removeFromBlacklist(blockerUuid, blockedUuid) ? UnblockResult.REMOVED : UnblockResult.FAILED;
     }
 
     /**
@@ -623,22 +622,13 @@ public class FriendService {
      * @return true if successfully unblocked
      */
     public boolean removeFromBlacklist(UUID blockerUuid, UUID blockedUuid) {
-        boolean exists = blacklistDataOperator.query()
-            .where("player_uuid").eq(blockerUuid.toString())
-            .where("blocked_uuid").eq(blockedUuid.toString())
-            .exists();
-
-        if (!exists) {
-            return false;
-        }
-
-        blacklistDataOperator.query()
+        int removed = blacklistDataOperator.query()
             .where("player_uuid").eq(blockerUuid.toString())
             .where("blocked_uuid").eq(blockedUuid.toString())
             .delete();
 
         blacklistCache.remove(blockerUuid);
-        return true;
+        return removed > 0 && !isCurrentlyBlockedBy(blockerUuid, blockedUuid);
     }
     
     /**

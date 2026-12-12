@@ -249,6 +249,7 @@ public class FriendCommand extends BaseCommandExecutor {
             case REMOVED -> messages.send(player, messages.key("social.player.unblocked"), Arg.string("player", targetName));
             case NOT_FOUND -> messages.send(player, messages.key("social.not.in.blocklist"), Arg.string("player", targetName));
             case AMBIGUOUS -> messages.send(player, messages.key("social.name.ambiguous"), Arg.string("player", targetName));
+            case FAILED -> messages.send(player, messages.key("social.unblock.failed"));
         }
     }
 
