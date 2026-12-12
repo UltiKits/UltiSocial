@@ -25,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
@@ -81,7 +82,7 @@ class FriendCommandTest {
         friends.clearCache(owner);
         rows.delById(friends.getBlacklist(owner).getFirst().getId());
         run(player, "unblock Target");
-        reply(player, "social.unblock.failed");
+        reply(player, "social.not.in.blocklist", string("player", "Target"));
         assertThat(friends.getBlacklist(owner)).isEmpty();
     }
 
@@ -101,29 +102,37 @@ class FriendCommandTest {
         assertThat(rows.query().where("player_uuid").eq(blocked.toString()).list()).hasSize(1);
     }
 
-    @Test
-    void ambiguousUnblockLeavesBothPlayersBlocked() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void ambiguousUnblockLeavesBothPlayersBlocked(boolean warmCache) {
         var owner = player.getUniqueId();
         var rows = module.getDataOperator(BlacklistData.class);
         rows.insert(BlacklistData.create(owner, UUID.randomUUID(), "Shared", null, 1L));
-        rows.insert(BlacklistData.create(owner, UUID.randomUUID(), "SHARED", null, 2L));
         friends.clearCache(owner);
+        if (warmCache) {
+            assertThat(friends.getBlacklist(owner)).hasSize(1);
+        }
+        rows.insert(BlacklistData.create(owner, UUID.randomUUID(), "SHARED", null, 2L));
         run(player, "unblock shared");
-        assertThat(friends.getBlacklist(owner)).hasSize(2);
         reply(player, "social.name.ambiguous", string("player", "shared"));
+        assertThat(friends.getBlacklist(owner)).hasSize(2);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"remove shared", "tp shared", "msg shared hello"})
-    void ambiguousFriendCommandRefusesToPickAPlayer(String input) {
+    @CsvSource({"remove shared,false", "tp shared,false", "msg shared hello,false",
+                "remove shared,true", "tp shared,true", "msg shared hello,true"})
+    void ambiguousFriendCommandRefusesToPickAPlayer(String input, boolean warmCache) {
         var owner = player.getUniqueId();
         var rows = module.getDataOperator(FriendshipData.class);
         rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "Shared", 1L));
-        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "SHARED", 2L));
         friends.clearCache(owner);
+        if (warmCache) {
+            assertThat(friends.getFriends(owner)).hasSize(1);
+        }
+        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "SHARED", 2L));
         run(player, input);
-        assertThat(friends.getFriends(owner)).hasSize(2);
         reply(player, "social.name.ambiguous", string("player", "shared"));
+        assertThat(friends.getFriends(owner)).hasSize(2);
     }
 
     @Test

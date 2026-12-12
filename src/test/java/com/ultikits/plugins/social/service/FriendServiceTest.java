@@ -356,7 +356,8 @@ class FriendServiceTest {
         var forward = FriendshipData.create(playerUuid, friendUuid, "TestFriend", CLOCK.millis());
         var reverse = FriendshipData.create(friendUuid, playerUuid, "TestPlayer", CLOCK.millis());
         if (removal) {
-            when(friendQuery.list()).thenReturn(List.of(forward)).thenReturn(List.of(reverse));
+            when(friendQuery.list()).thenReturn(List.of(forward)).thenReturn(List.of(reverse))
+                .thenReturn(List.of(forward)); // The removal command reloads the sender's list.
         } else {
             assertThat(service.sendRequest(player, friend)).isTrue();
             drain(player);
@@ -1344,9 +1345,9 @@ class FriendServiceTest {
 
             service.removeFromBlacklist(player, "TestFriend");
 
-            // Cache cleared, next call hits DB
+            // Initial read, command lookup, then a fresh read after invalidation.
             service.getBlacklist(playerUuid);
-            verify(blacklistQuery, times(2)).list();
+            verify(blacklistQuery, times(3)).list();
         }
 
         @Test

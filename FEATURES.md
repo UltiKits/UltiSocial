@@ -112,7 +112,7 @@ handler: module enable and reload drive them. There are six `event` rows in tota
 
 Unblocking from the menu or command deletes all rows for the selected blocker and blocked UUIDs. Success requires a positive delete count and a storage check that finds no remaining row for that direction.
 
-The remove, tp, msg and unblock subcommands refuse an ambiguous stored name and tell the sender when multiple UUIDs match, ignoring case.
+The remove, tp, msg and unblock subcommands read the current list from storage and refuse a name that matches multiple UUIDs, ignoring case. When a pair has duplicate rows, only the name on the row with the lowest ID counts, as in the menus.
 
 ## GUI
 

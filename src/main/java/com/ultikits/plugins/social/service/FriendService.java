@@ -264,14 +264,14 @@ public class FriendService {
         return true;
     }
     
-    private List<FriendshipData> matchingFriends(UUID owner, String name) {
-        return getFriends(owner).stream().filter(friend -> friend.getFriendName().equalsIgnoreCase(name))
+    private List<FriendshipData> matchingFriends(List<FriendshipData> friends, String name) {
+        return friends.stream().filter(friend -> friend.getFriendName().equalsIgnoreCase(name))
             .limit(2).toList();
     }
 
     /** Resolve a command target, replying to the caller if the name is missing or ambiguous. */
     public FriendshipData resolveFriend(Player player, String name, String missingKey) {
-        var matches = matchingFriends(player.getUniqueId(), name);
+        var matches = matchingFriends(reloadFriends(player.getUniqueId()), name);
         if (matches.size() == 1) {
             return matches.getFirst();
         }
@@ -378,7 +378,10 @@ public class FriendService {
         if (friendCache.containsKey(playerUuid)) {
             return friendCache.get(playerUuid);
         }
+        return reloadFriends(playerUuid);
+    }
 
+    private List<FriendshipData> reloadFriends(UUID playerUuid) {
         List<FriendshipData> friends = storedFriends(playerUuid);
 
         // Sort by favorite, then by name
@@ -437,7 +440,7 @@ public class FriendService {
      * Toggle favorite status.
      */
     public void toggleFavorite(UUID playerUuid, String friendName) {
-        var matches = matchingFriends(playerUuid, friendName);
+        var matches = matchingFriends(getFriends(playerUuid), friendName);
         if (matches.size() == 1) {
             toggleFavorite(playerUuid, matches.getFirst());
         }
@@ -473,7 +476,7 @@ public class FriendService {
      * Set nickname for a friend.
      */
     public void setNickname(UUID playerUuid, String friendName, String nickname) {
-        var matches = matchingFriends(playerUuid, friendName);
+        var matches = matchingFriends(getFriends(playerUuid), friendName);
         if (matches.size() == 1) {
             FriendshipData friend = matches.getFirst();
             friend.setNickname(nickname);
@@ -602,7 +605,7 @@ public class FriendService {
     public enum UnblockResult { REMOVED, NOT_FOUND, AMBIGUOUS, FAILED }
 
     public UnblockResult unblockByName(UUID blockerUuid, String blockedName) {
-        var matches = getBlacklist(blockerUuid).stream()
+        var matches = reloadBlacklist(blockerUuid).stream()
             .filter(entry -> entry.getBlockedName().equalsIgnoreCase(blockedName)).limit(2).toList();
         if (matches.isEmpty()) {
             return UnblockResult.NOT_FOUND;
@@ -670,7 +673,10 @@ public class FriendService {
         if (blacklistCache.containsKey(playerUuid)) {
             return blacklistCache.get(playerUuid);
         }
+        return reloadBlacklist(playerUuid);
+    }
 
+    private List<BlacklistData> reloadBlacklist(UUID playerUuid) {
         List<BlacklistData> blacklist = blacklistDataOperator.query()
             .where("player_uuid").eq(playerUuid.toString())
             .list();
