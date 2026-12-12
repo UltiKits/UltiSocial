@@ -123,16 +123,28 @@ class FriendCommandTest {
                 "remove shared,true", "tp shared,true", "msg shared hello,true"})
     void ambiguousFriendCommandRefusesToPickAPlayer(String input, boolean warmCache) {
         var owner = player.getUniqueId();
+        var other = server.addPlayer("Other");
+        var start = player.getLocation();
+        target.teleport(start.clone().add(6, 0, 0));
+        other.teleport(start.clone().add(12, 0, 0));
+        drain(player);
+        drain(target);
+        drain(other);
         var rows = module.getDataOperator(FriendshipData.class);
-        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "Shared", 1L));
+        rows.insert(FriendshipData.create(owner, target.getUniqueId(), "Shared", 1L));
         friends.clearCache(owner);
         if (warmCache) {
             assertThat(friends.getFriends(owner)).hasSize(1);
         }
-        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "SHARED", 2L));
+        rows.insert(FriendshipData.create(owner, other.getUniqueId(), "SHARED", 2L));
         run(player, input);
+        time.advanceTicks(2);
         reply(player, "social.name.ambiguous", string("player", "shared"));
         assertThat(friends.getFriends(owner)).hasSize(2);
+        assertThat(player.getLocation()).isEqualTo(start);
+        assertThat(friends.canTeleport(owner)).isTrue();
+        assertThat(target.nextComponentMessage()).isNull();
+        assertThat(other.nextComponentMessage()).isNull();
     }
 
     @Test
