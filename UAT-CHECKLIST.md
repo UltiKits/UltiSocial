@@ -28,6 +28,12 @@ for real-machine verification, not user-facing documentation.
 
 ## Friend Management Commands
 
+For `ultisocial.friend.tp.neg-disabled`, start with both players online at different positions.
+For `ultisocial.friend.tp.neg-cooldown`, after the successful teleport, have Tester2 move to a
+different position while Tester1 stays put. In both rows, record Tester1's position immediately
+before the command and compare it with Tester1's position after the command has finished.
+For the cooldown row, retry while the cooldown is still active.
+
 | ID | Preconditions | Steps | Expected | Layer | Covers |
 |---|---|---|---|---|---|
 | ultisocial.friend.add | `language: en`, `fallback-language: en` in the framework's `config.yml`; `Tester1` and `Tester2` online, not already friends, not blocked in either direction, neither at `max_friends` (shipped default 50) | `Tester1` runs `/friend add Tester2` | `Tester1` receives `Friend request sent to Tester2!` (`messages.request_sent` stock template); `Tester2` receives `Tester1 wants to be your friend! Type /friend accept Tester1 to accept` (`messages.request_received`) | server | |
