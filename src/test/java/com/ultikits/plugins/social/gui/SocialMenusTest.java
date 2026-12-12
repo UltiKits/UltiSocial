@@ -330,7 +330,12 @@ class SocialMenusTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"command", "menu", "bukkit"})
-    void cancelledTeleportAllowsImmediateRetry(String source) {
+    void cancelledTeleportAllowsImmediateRetry(String source) throws ReflectiveOperationException {
+        if (source.equals("bukkit")) {
+            var service = SocialMenus.class.getDeclaredField("teleportService");
+            service.setAccessible(true);
+            service.set(menus, null);
+        }
         var target = linkedTarget();
         target.teleport(target.getLocation().add(6, 0, 0));
         var start = viewer.getLocation();
@@ -346,22 +351,20 @@ class SocialMenusTest {
             }
         }, MockBukkit.createMockPlugin());
 
-        attemptTeleport(source, target);
+        attemptTeleport(source);
         assertThat(viewer.getLocation()).isEqualTo(start);
         assertThat(friends.getRemainingCooldown(viewer.getUniqueId())).isZero();
         assertThat(viewer.nextComponentMessage()).isNull();
 
-        attemptTeleport(source, target);
+        attemptTeleport(source);
         assertThat(viewer.getLocation()).isEqualTo(target.getLocation());
         assertThat(friends.getRemainingCooldown(viewer.getUniqueId())).isEqualTo(30);
         new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.success"), string("player", "Target"));
         assertThat(viewer.nextComponentMessage()).isNull();
     }
 
-    private void attemptTeleport(String source, PlayerMock target) {
-        if (source.equals("bukkit")) {
-            friends.teleportToFriend(viewer, target, target.getName(), null);
-        } else if (source.equals("command")) {
+    private void attemptTeleport(String source) {
+        if (source.equals("command")) {
             assertThat(server.dispatchCommand(viewer, "friend tp Target")).isTrue();
         } else {
             menus.openFriends(viewer);
