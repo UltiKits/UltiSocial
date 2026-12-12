@@ -22,6 +22,7 @@ import org.bukkit.entity.Player;
 import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Service for friend system operations.
@@ -107,7 +108,8 @@ public class FriendService {
         }
         
         // Check if request already pending
-        List<FriendRequest> requests = pendingRequests.computeIfAbsent(receiverUuid, k -> new ArrayList<>());
+        List<FriendRequest> requests = pendingRequests.computeIfAbsent(receiverUuid,
+                ignored -> new CopyOnWriteArrayList<>());
         for (FriendRequest req : requests) {
             if (req.getSender().equals(senderUuid)) {
                 messages.send(sender, messages.key("social.already.sent.request"), Arg.string("player", receiver.getName()));
@@ -393,7 +395,12 @@ public class FriendService {
         // Filter out expired
         long now = clock.millis();
         requests.removeIf(req -> req.isExpired(config.getRequestTimeout(), now));
-        return requests;
+        List<FriendRequest> snapshot = new ArrayList<>(requests.size());
+        for (FriendRequest request : requests) {
+            snapshot.add(FriendRequest.create(request.getSender(), request.getSenderName(),
+                    request.getReceiver(), request.getTimestamp()));
+        }
+        return snapshot;
     }
     
     /**

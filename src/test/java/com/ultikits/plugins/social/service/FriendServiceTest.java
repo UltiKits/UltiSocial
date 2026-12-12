@@ -25,12 +25,15 @@ import com.ultikits.ultitools.interfaces.Query;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -292,6 +295,32 @@ class FriendServiceTest {
     @Nested
     @DisplayName("acceptRequest")
     class AcceptRequest {
+
+        @ParameterizedTest(name = "Accept during cleanup, first request expired: {0}")
+        @ValueSource(booleans = {false, true})
+        void acceptDuringCleanup(boolean firstExpired) throws Exception {
+            assertThat(service.sendRequest(player, friend)).isTrue();
+            var field = FriendService.class.getDeclaredField("pendingRequests");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            var pending = (Map<UUID, List<FriendRequest>>) field.get(service);
+            List<FriendRequest> requests = pending.get(friendUuid);
+            FriendRequest first = spy(new FriendRequest(UUID.randomUUID(), "First", friendUuid,
+                    CLOCK.millis() - (firstExpired ? 120_000 : 0)));
+            FriendRequest last = new FriendRequest(UUID.randomUUID(), "Last", friendUuid, CLOCK.millis());
+            requests.addFirst(first);
+            requests.addLast(last);
+            doAnswer(invocation -> {
+                CompletableFuture.runAsync(service::cleanupExpiredRequests).get(5, TimeUnit.SECONDS);
+                return invocation.callRealMethod();
+            }).when(first).getSenderName();
+
+            assertThat(service.acceptRequest(friend, "TestPlayer")).isTrue();
+
+            verify(first).getSenderName();
+            verify(friendDataOperator, times(2)).insert(any());
+            assertThat(requests).containsExactlyElementsOf(firstExpired ? List.of(last) : List.of(first, last));
+        }
 
         @Test
         @DisplayName("Should accept valid request")
@@ -742,6 +771,25 @@ class FriendServiceTest {
     @Nested
     @DisplayName("getPendingRequests")
     class GetPendingRequests {
+
+        @Test
+        void snapshotSurvivesDenial() {
+            service.sendRequest(friend, player);
+            List<FriendRequest> snapshot = service.getPendingRequests(playerUuid);
+
+            assertThat(service.denyRequest(player, "TestFriend")).isTrue();
+
+            assertThat(snapshot).extracting(FriendRequest::getSender).containsExactly(friendUuid);
+            assertThat(service.getPendingRequests(playerUuid)).isEmpty();
+        }
+
+        @Test
+        void editingSnapshotDoesNotChangePendingRequest() {
+            service.sendRequest(friend, player);
+            service.getPendingRequests(playerUuid).getFirst().setSenderName("Changed");
+
+            assertThat(service.denyRequest(player, "TestFriend")).isTrue();
+        }
 
         @Test
         @DisplayName("Should return empty list when no requests")
