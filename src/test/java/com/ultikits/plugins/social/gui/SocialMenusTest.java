@@ -35,6 +35,7 @@ import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
@@ -329,16 +330,28 @@ class SocialMenusTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"command", "menu", "bukkit"})
-    void cancelledTeleportAllowsImmediateRetry(String source) throws ReflectiveOperationException {
-        if (source.equals("bukkit")) {
-            var service = SocialMenus.class.getDeclaredField("teleportService");
-            service.setAccessible(true);
-            service.set(menus, null);
+    @CsvSource({"command,false", "menu,false", "bukkit,false", "command,true", "menu,true"})
+    void cancelledTeleportAllowsImmediateRetry(String source, boolean relocate) throws ReflectiveOperationException {
+        if (!source.equals("bukkit")) {
+            checkCancelledTeleport(source, relocate);
+            return;
         }
+        var service = SocialMenus.class.getDeclaredField("teleportService");
+        service.setAccessible(true);
+        var original = service.get(menus);
+        try {
+            service.set(menus, null);
+            checkCancelledTeleport(source, relocate);
+        } finally {
+            service.set(menus, original);
+        }
+    }
+
+    private void checkCancelledTeleport(String source, boolean relocate) {
         var target = linkedTarget();
         target.teleport(target.getLocation().add(6, 0, 0));
         var start = viewer.getLocation();
+        var safeLocation = start.clone().add(0, 0, 8);
         server.getPluginManager().registerEvents(new Listener() {
             private boolean first = true;
 
@@ -347,12 +360,13 @@ class SocialMenusTest {
                 if (first && event.getPlayer().equals(viewer)) {
                     first = false;
                     event.setCancelled(true);
+                    if (relocate) viewer.teleport(safeLocation);
                 }
             }
         }, MockBukkit.createMockPlugin());
 
         attemptTeleport(source);
-        assertThat(viewer.getLocation()).isEqualTo(start);
+        assertThat(viewer.getLocation()).isEqualTo(relocate ? safeLocation : start);
         assertThat(friends.getRemainingCooldown(viewer.getUniqueId())).isZero();
         assertThat(viewer.nextComponentMessage()).isNull();
 

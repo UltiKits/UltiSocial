@@ -461,10 +461,12 @@ public class FriendService {
     public void teleportToFriend(Player player, Player target, String name, TeleportService service) {
         Location destination = target.getLocation();
         if (service != null) {
-            // The synchronous service returns void. Its history alone cannot prove the player moved.
+            // The service returns void. A cancellation listener can move the player elsewhere.
             Location origin = player.getLocation();
             service.teleport(player, destination);
-            if (origin.equals(player.getLocation())) {
+            Location arrival = player.getLocation();
+            if (origin.equals(arrival) || !destination.getWorld().equals(arrival.getWorld())
+                    || !destination.toVector().equals(arrival.toVector())) {
                 return;
             }
         } else if (!player.teleport(destination)) {
