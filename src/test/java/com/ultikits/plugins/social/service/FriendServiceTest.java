@@ -1068,6 +1068,60 @@ class FriendServiceTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void blockCancelsPairOnly(boolean senderBlocks) {
+        PlayerMock third = server.addPlayer("Third");
+        try {
+            assertThat(registeredService.sendRequest(player, friend)).isTrue();
+            assertThat(registeredService.sendRequest(third, friend)).isTrue();
+            assertThat(registeredService.sendRequest(third, player)).isTrue();
+            PlayerMock blocker = senderBlocks ? player : friend;
+            PlayerMock blocked = senderBlocks ? friend : player;
+            assertThat(registeredService.addToBlacklist(blocker, blocked, null)).isTrue();
+
+            for (UUID receiver : List.of(playerUuid, friendUuid)) {
+                assertThat(registeredService.getPendingRequests(receiver))
+                    .extracting(FriendRequest::getSender).containsExactly(third.getUniqueId());
+            }
+            assertThat(registeredService.acceptRequest(friend, player.getName())).isFalse();
+            assertThat(registeredService.isBlocked(playerUuid, friendUuid)).isTrue();
+        } finally {
+            third.disconnect();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void storedBlockPreventsAcceptance(boolean senderBlocks, boolean reciprocal) {
+        assertThat(registeredService.sendRequest(player, friend)).isTrue();
+        // Another server can add a block after the local lists were cached.
+        PlayerMock blocker = senderBlocks ? player : friend;
+        PlayerMock blocked = senderBlocks ? friend : player;
+        module.getDataOperator(BlacklistData.class).insert(BlacklistData.create(
+            blocker.getUniqueId(), blocked.getUniqueId(), blocked.getName(), null, CLOCK.millis()));
+
+        boolean accepted = reciprocal ? registeredService.sendRequest(friend, player)
+            : registeredService.acceptRequest(friend, player.getName());
+        assertThat(accepted).isFalse();
+        assertThat(registeredService.getPendingRequests(friendUuid)).isEmpty();
+        assertThat(registeredService.getFriendCount(playerUuid)).isZero();
+        assertThat(registeredService.getFriendCount(friendUuid)).isZero();
+    }
+
+    @Test
+    void expiredRequestTakesPrecedenceOverStoredBlock() throws Exception {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        drain(friend);
+        when(blacklistQuery.exists()).thenReturn(true);
+        setField(service, "clock", Clock.offset(CLOCK, java.time.Duration.ofSeconds(config.getRequestTimeout() + 1L)));
+
+        assertThat(service.acceptRequest(friend, player.getName())).isFalse();
+        assertMessage(friend, "social.request.expired");
+        verify(blacklistQuery, never()).exists();
+        verify(friendDataOperator, never()).insert(any());
+    }
+
     // ==================== Blacklist ====================
 
     @Nested

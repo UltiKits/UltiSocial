@@ -87,8 +87,10 @@ public class FriendService {
         UUID senderUuid = sender.getUniqueId();
         UUID receiverUuid = receiver.getUniqueId();
         
-        // Check blacklist (bidirectional)
-        if (isBlocked(senderUuid, receiverUuid)) {
+        // A reciprocal request can create a friendship, so cached lists are insufficient.
+        boolean reciprocal = pendingRequests.getOrDefault(senderUuid, List.of()).stream()
+            .anyMatch(req -> req.getSender().equals(receiverUuid));
+        if (reciprocal ? isRequestBlocked(senderUuid, receiverUuid) : isBlocked(senderUuid, receiverUuid)) {
             messages.send(sender, ConfigTextDefaults.BLOCKED_MESSAGE.player(
                 messages, config.getBlockedMessage(), receiver.getName()));
             return false;
@@ -166,6 +168,11 @@ public class FriendService {
         long now = clock.millis();
         if (request == null || request.isExpired(config.getRequestTimeout(), now)) {
             messages.send(receiver, messages.key("social.request.expired"));
+            return false;
+        }
+        if (isRequestBlocked(receiverUuid, request.getSender())) {
+            messages.send(receiver, ConfigTextDefaults.BLOCKED_MESSAGE.player(
+                messages, config.getBlockedMessage(), request.getSenderName()));
             return false;
         }
         
@@ -334,6 +341,26 @@ public class FriendService {
         evictFriendLists(playerUuid, friendUuid);
         blacklistCache.remove(playerUuid);
         blacklistCache.remove(friendUuid);
+    }
+
+    private boolean isRequestBlocked(UUID first, UUID second) {
+        if (!isCurrentlyBlockedBy(first, second) && !isCurrentlyBlockedBy(second, first)) {
+            return false;
+        }
+        evictPairCaches(first, second);
+        cancelRequests(first, second);
+        return true;
+    }
+
+    private void cancelRequests(UUID first, UUID second) {
+        List<FriendRequest> incoming = pendingRequests.get(first);
+        if (incoming != null) {
+            incoming.removeIf(req -> req.getSender().equals(second));
+        }
+        List<FriendRequest> outgoing = pendingRequests.get(second);
+        if (outgoing != null) {
+            outgoing.removeIf(req -> req.getSender().equals(first));
+        }
     }
 
     private boolean isCurrentlyBlockedBy(UUID blockerUuid, UUID blockedUuid) {
@@ -548,6 +575,7 @@ public class FriendService {
         // Create blacklist entry
         BlacklistData blacklist = BlacklistData.create(blockerUuid, blockedUuid, blockedName, reason, clock.millis());
         blacklistDataOperator.insert(blacklist);
+        cancelRequests(blockerUuid, blockedUuid);
         
         // Clear cache
         blacklistCache.remove(blockerUuid);
