@@ -13,10 +13,12 @@ import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.services.TeleportService;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
 import java.time.Clock;
@@ -455,6 +457,25 @@ public class FriendService {
         return lastTeleportStillCooling(playerUuid, clock.millis()) == null;
     }
     
+    /** Executes an already validated friend teleport on the server thread. */
+    public void teleportToFriend(Player player, Player target, String name, TeleportService service) {
+        Location destination = target.getLocation();
+        if (service != null) {
+            // The service returns void. A cancellation listener can move the player elsewhere.
+            Location origin = player.getLocation();
+            service.teleport(player, destination);
+            Location arrival = player.getLocation();
+            if (origin.equals(arrival) || !destination.getWorld().equals(arrival.getWorld())
+                    || !destination.toVector().equals(arrival.toVector())) {
+                return;
+            }
+        } else if (!player.teleport(destination)) {
+            return;
+        }
+        setTpCooldown(player.getUniqueId());
+        messages.send(player, messages.key("social.tp.success"), Arg.string("player", name));
+    }
+
     /**
      * Set teleport cooldown, dropping every entry that no cooldown the setting allows could still
      * reach, so the table holds only players who teleported within the longest allowed cooldown
