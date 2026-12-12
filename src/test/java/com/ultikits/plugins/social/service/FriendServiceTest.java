@@ -79,6 +79,9 @@ class FriendServiceTest {
         // Reset mocks for fresh state
         reset(friendDataOperator, blacklistDataOperator, friendQuery, blacklistQuery);
 
+        doCallRealMethod().when(friendDataOperator).insertAll(anyList());
+        doCallRealMethod().when(friendDataOperator).transaction(any(Runnable.class));
+
         // Set up Query DSL chaining for friendDataOperator
         when(friendDataOperator.query()).thenReturn(friendQuery);
         when(friendQuery.where(anyString())).thenReturn(friendQuery);
@@ -288,6 +291,66 @@ class FriendServiceTest {
 
             assertThat(player.nextComponentMessage().color()).isEqualTo(NamedTextColor.GREEN);
         }
+    }
+
+    @Test
+    void rollsBackSecondInsertAndRetries() {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        drain(player);
+        drain(friend);
+        List<FriendshipData> rows = new ArrayList<>();
+        doAnswer(call -> {
+            int start = rows.size();
+            try {
+                call.getArgument(0, Runnable.class).run();
+            } catch (RuntimeException failure) {
+                rows.subList(start, rows.size()).clear();
+                throw failure;
+            }
+            return null;
+        }).when(friendDataOperator).transaction(any(Runnable.class));
+        doAnswer(call -> {
+            rows.add(call.getArgument(0, FriendshipData.class));
+            return null;
+        }).doThrow(new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "second insert"))
+          .doAnswer(call -> {
+              rows.add(call.getArgument(0, FriendshipData.class));
+              return null;
+          }).when(friendDataOperator).insert(any());
+
+        assertThatThrownBy(() -> service.acceptRequest(friend, "TestPlayer"))
+            .isInstanceOf(DataAccessException.class);
+        assertThat(rows).isEmpty();
+        assertThat(service.getPendingRequests(friendUuid)).hasSize(1);
+        assertThat(player.nextComponentMessage()).isNull();
+        assertThat(friend.nextComponentMessage()).isNull();
+        assertThat(service.acceptRequest(friend, "TestPlayer")).isTrue();
+        assertThat(rows).extracting(FriendshipData::getPlayerUuid, FriendshipData::getFriendUuid)
+            .containsExactlyInAnyOrder(tuple(playerUuid.toString(), friendUuid.toString()),
+                tuple(friendUuid.toString(), playerUuid.toString()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void retryChecksBothStoredDirections(boolean mutual) {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        var forward = FriendshipData.create(friendUuid, playerUuid, "TestPlayer", CLOCK.millis());
+        var reverse = FriendshipData.create(playerUuid, friendUuid, "TestFriend", CLOCK.millis());
+        when(friendQuery.list()).thenReturn(List.of(forward))
+            .thenReturn(mutual ? List.of(reverse) : List.of());
+
+        assertThat(service.acceptRequest(friend, "TestPlayer")).isEqualTo(mutual);
+        verify(friendDataOperator, never()).insert(any());
+        assertThat(service.getPendingRequests(friendUuid)).hasSize(mutual ? 0 : 1);
+    }
+
+    @Test
+    void removesBothDirectionsInTransaction() {
+        when(friendQuery.list()).thenReturn(List.of(
+            FriendshipData.create(playerUuid, friendUuid, "TestFriend", CLOCK.millis())));
+        assertThat(service.removeFriend(player, "TestFriend")).isTrue();
+        verify(friendDataOperator).transaction(any(Runnable.class));
+        verify(friendQuery, times(2)).delete();
     }
 
     // ==================== acceptRequest ====================
@@ -518,7 +581,7 @@ class FriendServiceTest {
             boolean result = service.removeFriend(player, "TestFriend");
 
             assertThat(result).isTrue();
-            verify(friendDataOperator).delById("friend-id");
+            verify(friendDataOperator).transaction(any(Runnable.class));
             // Reverse friendship should also be deleted via query
             verify(friendQuery, atLeastOnce()).delete();
         }

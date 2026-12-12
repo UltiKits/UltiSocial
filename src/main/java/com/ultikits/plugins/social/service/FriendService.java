@@ -166,19 +166,33 @@ public class FriendService {
             return false;
         }
         
-        // Check max friends
-        if (getFriendCount(receiverUuid) >= config.getMaxFriends()) {
-            messages.send(receiver, ConfigTextDefaults.MAX_FRIENDS_MESSAGE.text(messages, config.getMaxFriendsMessage()));
+        // A previous commit may have succeeded without returning confirmation.
+        UUID senderUuid = request.getSender();
+        List<FriendshipData> receiving = storedFriends(receiverUuid);
+        List<FriendshipData> sending = storedFriends(senderUuid);
+        boolean forward = receiving.stream().anyMatch(row -> senderUuid.toString().equals(row.getFriendUuid()));
+        boolean reverse = sending.stream().anyMatch(row -> receiverUuid.toString().equals(row.getFriendUuid()));
+        if (forward != reverse) {
+            // Leave historical one-way records for review.
+            messages.send(receiver, ConfigTextDefaults.ALREADY_FRIENDS_MESSAGE.player(
+                messages, config.getAlreadyFriendsMessage(), senderName));
             return false;
         }
-        
-        // Create friendship (bidirectional)
-        addFriend(receiverUuid, request.getSender(), request.getSenderName());
-        addFriend(request.getSender(), receiverUuid, receiver.getName());
-        
-        // Remove request
+        if (!forward) {
+            if (receiving.size() >= config.getMaxFriends()) {
+                messages.send(receiver, ConfigTextDefaults.MAX_FRIENDS_MESSAGE.text(messages, config.getMaxFriendsMessage()));
+                return false;
+            }
+            long now = clock.millis();
+            dataOperator.insertAll(List.of(
+                FriendshipData.create(receiverUuid, senderUuid, request.getSenderName(), now),
+                FriendshipData.create(senderUuid, receiverUuid, receiver.getName(), now)));
+        }
+
         requests.remove(request);
-        
+        friendCache.remove(receiverUuid);
+        friendCache.remove(senderUuid);
+
         // Notify both players
         messages.send(receiver, ConfigTextDefaults.FRIEND_ADDED_MESSAGE.player(
             messages, config.getFriendAddedMessage(), senderName));
@@ -188,10 +202,6 @@ public class FriendService {
             messages.send(sender, ConfigTextDefaults.FRIEND_ADDED_MESSAGE.player(
                 messages, config.getFriendAddedMessage(), receiver.getName()));
         }
-        
-        // Clear cache
-        friendCache.remove(receiverUuid);
-        friendCache.remove(request.getSender());
         
         return true;
     }
@@ -227,14 +237,6 @@ public class FriendService {
             messages, config.getRequestDeniedMessage(), senderName));
         
         return true;
-    }
-    
-    /**
-     * Add a friend to database.
-     */
-    private void addFriend(UUID playerUuid, UUID friendUuid, String friendName) {
-        FriendshipData friendship = FriendshipData.create(playerUuid, friendUuid, friendName, clock.millis());
-        dataOperator.insert(friendship);
     }
     
     /**
@@ -277,20 +279,7 @@ public class FriendService {
     }
 
     private void removeStoredFriend(Player player, FriendshipData friendship, String friendName) {
-        UUID playerUuid = player.getUniqueId();
-        dataOperator.delById(friendship.getId());
-        // Older data can hold duplicate forward rows for one pair (see deduplicateFriendPairs);
-        // delete every forward row of the pair, not only the one the list showed.
-        dataOperator.query()
-            .where("player_uuid").eq(playerUuid.toString())
-            .where("friend_uuid").eq(friendship.getFriendUuid())
-            .delete();
-        dataOperator.query()
-            .where("player_uuid").eq(friendship.getFriendUuid())
-            .where("friend_uuid").eq(playerUuid.toString())
-            .delete();
-        friendCache.remove(playerUuid);
-        friendCache.remove(UUID.fromString(friendship.getFriendUuid()));
+        removeFriendByUuid(player.getUniqueId(), UUID.fromString(friendship.getFriendUuid()));
         messages.send(player, ConfigTextDefaults.FRIEND_REMOVED_MESSAGE.player(
             messages, config.getFriendRemovedMessage(), friendName));
     }
@@ -345,11 +334,7 @@ public class FriendService {
             return friendCache.get(playerUuid);
         }
 
-        List<FriendshipData> friends = dataOperator.query()
-            .where("player_uuid").eq(playerUuid.toString())
-            .list();
-
-        friends = deduplicateFriendPairs(friends);
+        List<FriendshipData> friends = storedFriends(playerUuid);
 
         // Sort by favorite, then by name
         friends.sort((a, b) -> {
@@ -661,6 +646,11 @@ public class FriendService {
         return blacklist;
     }
 
+    private List<FriendshipData> storedFriends(UUID playerUuid) {
+        return deduplicateFriendPairs(dataOperator.query()
+            .where("player_uuid").eq(playerUuid.toString()).list());
+    }
+
     private List<FriendshipData> deduplicateFriendPairs(List<FriendshipData> friends) {
         Map<String, FriendshipData> canonicalByPair = new LinkedHashMap<>();
         List<FriendshipData> withoutPairIdentity = new ArrayList<>();
@@ -729,21 +719,18 @@ public class FriendService {
         return getBlacklist(playerUuid).size();
     }
     
-    /**
-     * Remove friendship by UUID (internal helper for blacklist).
-     */
     private void removeFriendByUuid(UUID playerUuid, UUID friendUuid) {
-        // Remove from player's list
-        dataOperator.query()
-            .where("player_uuid").eq(playerUuid.toString())
-            .where("friend_uuid").eq(friendUuid.toString())
-            .delete();
-
-        // Remove from friend's list (reverse)
-        dataOperator.query()
-            .where("player_uuid").eq(friendUuid.toString())
-            .where("friend_uuid").eq(playerUuid.toString())
-            .delete();
+        // Delete all copies of both directions, including legacy duplicates.
+        dataOperator.transaction(() -> {
+            dataOperator.query()
+                .where("player_uuid").eq(playerUuid.toString())
+                .where("friend_uuid").eq(friendUuid.toString())
+                .delete();
+            dataOperator.query()
+                .where("player_uuid").eq(friendUuid.toString())
+                .where("friend_uuid").eq(playerUuid.toString())
+                .delete();
+        });
 
         // Clear caches
         friendCache.remove(playerUuid);
