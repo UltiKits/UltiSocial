@@ -442,6 +442,12 @@ class FriendServiceTest {
     void removesBothDirectionsInTransaction() {
         when(friendQuery.list()).thenReturn(List.of(
             FriendshipData.create(playerUuid, friendUuid, "TestFriend", CLOCK.millis())));
+        doAnswer(call -> {
+            verify(friendQuery, never()).delete();
+            call.getArgument(0, Runnable.class).run();
+            verify(friendQuery, times(2)).delete();
+            return null;
+        }).when(friendDataOperator).transaction(any(Runnable.class));
         assertThat(service.removeFriend(player, "TestFriend")).isTrue();
         verify(friendDataOperator).transaction(any(Runnable.class));
         verify(friendQuery, times(2)).delete();
