@@ -21,13 +21,16 @@ import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.interfaces.Query;
+import com.ultikits.ultitools.interfaces.impl.data.json.SimpleJsonDataOperator;
 
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -1411,6 +1414,26 @@ class FriendServiceTest {
 
             assertThat(result).isFalse();
         }
+    }
+
+    @Test
+    void clearJsonNicknamePreservesConcurrentFavorite(@TempDir Path directory) throws Exception {
+        var rows = new SimpleJsonDataOperator<>(directory.toString(), FriendshipData.class);
+        setField(service, "dataOperator", rows);
+        var row = FriendshipData.create(playerUuid, friendUuid, "TestFriend", 1L);
+        row.setNickname("Buddy");
+        rows.insert(row);
+        var cached = service.getFriends(playerUuid).getFirst();
+        assertThat(cached.getNickname()).isEqualTo("Buddy");
+
+        rows.update("favorite", true, cached.getId());
+        assertThat(cached.isFavorite()).isFalse();
+        service.setNickname(playerUuid, "TestFriend", null);
+
+        var stored = rows.getById(cached.getId());
+        assertThat(stored.getNickname()).isNull();
+        assertThat(stored.isFavorite()).isTrue();
+        assertThat(service.getFriends(playerUuid).getFirst().isFavorite()).isTrue();
     }
 
     @ParameterizedTest

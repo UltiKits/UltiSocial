@@ -13,6 +13,7 @@ import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.interfaces.impl.data.json.SimpleJsonDataOperator;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 
@@ -453,6 +454,10 @@ public class FriendService {
     private void writeFriend(FriendshipData friend) {
         try {
             var edit = friend.getLastEdit();
+            if (edit.value() == null && dataOperator instanceof SimpleJsonDataOperator<?>) {
+                clearJsonNickname(friend.getId());
+                return;
+            }
             dataOperator.update(edit.column(), edit.value(), friend.getId());
             // The column update returns no count. Check for a row removed since the menu opened.
             if (dataOperator.getById(friend.getId()) == null) {
@@ -461,6 +466,20 @@ public class FriendService {
         } catch (DataAccessException e) {
             plugin.getLogger().error(ConsoleText.render(messages, "social.log.friend.update.failed"), e);
         }
+    }
+
+    private void clearJsonNickname(String id) {
+        // JSON column updates reject null. Read and write the latest row under the same lock.
+        dataOperator.transaction(() -> {
+            var current = dataOperator.getById(id);
+            if (current != null) {
+                current.setNickname(null);
+                if (dataOperator.updateCounted(current) > 0) {
+                    return;
+                }
+            }
+            plugin.getLogger().error(ConsoleText.render(messages, "social.log.friend.update.failed"));
+        });
     }
 
     /**
