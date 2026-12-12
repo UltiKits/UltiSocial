@@ -35,19 +35,19 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 
 | 命令 | 描述 | 权限 |
 |------|------|------|
-| `/friend` | 打开好友列表 GUI | `ultisocial.friend` |
-| `/friend list` | 文字列出所有好友 | `ultisocial.friend` |
-| `/friend add <玩家>` | 发送好友请求 | `ultisocial.friend` |
-| `/friend accept <玩家>` | 接受好友请求 | `ultisocial.friend` |
-| `/friend deny <玩家>` | 拒绝好友请求 | `ultisocial.friend` |
-| `/friend remove <玩家>` | 删除好友 | `ultisocial.friend` |
-| `/friend tp <好友>` | 传送到好友位置 | `ultisocial.friend.tp` |
-| `/friend msg <好友> <消息>` | 向好友发送私聊 | `ultisocial.friend.msg` |
-| `/friend requests` | 查看待处理请求 | `ultisocial.friend` |
-| `/friend block <玩家>` | 将玩家加入黑名单 | `ultisocial.friend.block` |
-| `/friend unblock <玩家>` | 将玩家移出黑名单 | `ultisocial.friend.block` |
-| `/friend blocklist` | 打开黑名单 GUI | `ultisocial.friend.block` |
-| `/friend help` | 显示帮助信息 | `ultisocial.friend` |
+| `/friend` | 打开好友列表 GUI | `ultisocial.use` |
+| `/friend list` | 文字列出所有好友 | `ultisocial.use` |
+| `/friend add <玩家>` | 发送好友请求 | `ultisocial.use` |
+| `/friend accept <玩家>` | 接受好友请求 | `ultisocial.use` |
+| `/friend deny <玩家>` | 拒绝好友请求 | `ultisocial.use` |
+| `/friend remove <玩家>` | 删除好友 | `ultisocial.use` |
+| `/friend tp <好友>` | 传送到好友位置 | `ultisocial.use` |
+| `/friend msg <好友> <消息>` | 向好友发送私聊 | `ultisocial.use` |
+| `/friend requests` | 查看待处理请求 | `ultisocial.use` |
+| `/friend block <玩家>` | 将玩家加入黑名单 | `ultisocial.use` |
+| `/friend unblock <玩家>` | 将玩家移出黑名单 | `ultisocial.use` |
+| `/friend blocklist` | 打开黑名单 GUI | `ultisocial.use` |
+| `/friend help` | 显示帮助信息 | `ultisocial.use` |
 
 ## 🎨 GUI 界面
 
@@ -293,11 +293,7 @@ teleportService.teleport(player, targetPlayer.getLocation());
 
 | 权限节点 | 描述 | 默认 |
 |----------|------|------|
-| `ultisocial.friend` | 基础好友功能 | true |
-| `ultisocial.friend.tp` | 好友传送功能 | true |
-| `ultisocial.friend.msg` | 好友私聊功能 | true |
-| `ultisocial.friend.block` | 黑名单功能 | true |
-| `ultisocial.friend.bypass` | 绕过好友数量限制 | op |
+| `ultisocial.use` | 所有 `/friend` 命令 | 仅 OP（非 OP 玩家需要显式授予此权限） |
 | `ultisocial.notify.world` | Explicit deny opts out of receiving and announcing world arrivals / 显式拒绝则关闭接收与到达公告 | allowed when unset / 未设置时允许 |
 
 ## 🌐 多语言支持
