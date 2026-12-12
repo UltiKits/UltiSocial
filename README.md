@@ -264,13 +264,14 @@ public class FriendJoinListener implements Listener {
 当安装 UltiMail 模块时，好友请求可以通过游戏内邮件通知：
 
 ```java
-// GameMailService 接口由 UltiMail 实现
-// 使用 @Service(priority = 100) 优先级覆盖默认的 NoOp 实现
 GameMailService mailService = UltiTools.getInstance()
-    .getDependenceManagers().getContext()
-    .getHighestPriorityBean(GameMailService.class);
+    .getPluginManager().getPluginList().stream()
+    .filter(module -> "UltiMail".equals(module.getPluginName()))
+    .findFirst()
+    .map(module -> module.getContext().getHighestPriorityBean(GameMailService.class))
+    .orElse(null);
 
-if (mailService.isAvailable()) {
+if (mailService != null && mailService.isAvailable()) {
     mailService.sendMail(receiverUuid, "系统", "好友请求", 
         senderName + " 想和你成为好友！", null);
 }
