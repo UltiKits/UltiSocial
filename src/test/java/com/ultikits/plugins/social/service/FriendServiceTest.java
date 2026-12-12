@@ -79,6 +79,9 @@ class FriendServiceTest {
         // Reset mocks for fresh state
         reset(friendDataOperator, blacklistDataOperator, friendQuery, blacklistQuery);
 
+        doCallRealMethod().when(friendDataOperator).insertAll(anyList());
+        doCallRealMethod().when(friendDataOperator).transaction(any(Runnable.class));
+
         // Set up Query DSL chaining for friendDataOperator
         when(friendDataOperator.query()).thenReturn(friendQuery);
         when(friendQuery.where(anyString())).thenReturn(friendQuery);
@@ -288,6 +291,166 @@ class FriendServiceTest {
 
             assertThat(player.nextComponentMessage().color()).isEqualTo(NamedTextColor.GREEN);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void expiredRequestDoesNotBlockEitherDirection(boolean reverse) throws Exception {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        Clock later = Clock.offset(CLOCK, java.time.Duration.ofSeconds(61));
+        setField(service, "clock", later);
+
+        PlayerMock from = reverse ? friend : player;
+        PlayerMock to = reverse ? player : friend;
+        assertThat(service.sendRequest(from, to)).isTrue();
+        assertThat(service.getPendingRequests(to.getUniqueId())).containsExactly(
+            FriendRequest.create(from.getUniqueId(), from.getName(), to.getUniqueId(), later.millis()));
+        assertThat(service.getPendingRequests(from.getUniqueId())).isEmpty();
+        verify(friendDataOperator, never()).insertAll(anyList());
+    }
+
+    @Test
+    void reverseRequestReturnsAcceptanceFailure() {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        List<FriendshipData> full = new ArrayList<>();
+        for (int i = 0; i < config.getMaxFriends(); i++) {
+            full.add(FriendshipData.create(playerUuid, UUID.randomUUID(), "Friend" + i, CLOCK.millis()));
+        }
+        service.getFriends(friendUuid);
+        when(friendQuery.list()).thenReturn(List.of()).thenReturn(full);
+
+        assertThat(service.sendRequest(friend, player)).isFalse();
+        assertThat(service.getPendingRequests(friendUuid)).hasSize(1);
+        verify(friendDataOperator, never()).insertAll(anyList());
+    }
+
+    @Test
+    void checksSenderCapacityAtAcceptance() {
+        PlayerMock third = server.addPlayer("Third");
+        try {
+            var rows = module.getDataOperator(FriendshipData.class);
+            for (int i = 0; i < 49; i++) {
+                rows.insert(FriendshipData.create(playerUuid, UUID.randomUUID(), "Friend" + i, CLOCK.millis()));
+            }
+            registeredService.clearCache(playerUuid);
+            assertThat(registeredService.getFriendCount(playerUuid)).isEqualTo(49);
+            assertThat(registeredService.sendRequest(player, friend)).isTrue();
+            assertThat(registeredService.sendRequest(player, third)).isTrue();
+            assertThat(registeredService.acceptRequest(friend, player.getName())).isTrue();
+            assertThat(registeredService.getFriendCount(playerUuid)).isEqualTo(50);
+            drain(third);
+
+            assertThat(registeredService.acceptRequest(third, player.getName())).isFalse();
+            assertMessage(third, "social.sender.friends.full", Arg.string("player", player.getName()));
+            assertThat(registeredService.getFriendCount(playerUuid)).isEqualTo(50);
+            assertThat(registeredService.getFriendCount(third.getUniqueId())).isZero();
+            assertThat(registeredService.getPendingRequests(third.getUniqueId())).hasSize(1);
+        } finally {
+            third.disconnect();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reloadsBothListsAfterUnconfirmedCommit(boolean removal) {
+        var forward = FriendshipData.create(playerUuid, friendUuid, "TestFriend", CLOCK.millis());
+        var reverse = FriendshipData.create(friendUuid, playerUuid, "TestPlayer", CLOCK.millis());
+        if (removal) {
+            when(friendQuery.list()).thenReturn(List.of(forward)).thenReturn(List.of(reverse));
+        } else {
+            assertThat(service.sendRequest(player, friend)).isTrue();
+            drain(player);
+            drain(friend);
+        }
+        assertThat(service.getFriendCount(playerUuid)).isEqualTo(removal ? 1 : 0);
+        assertThat(service.getFriendCount(friendUuid)).isEqualTo(removal ? 1 : 0);
+
+        doAnswer(call -> {
+            call.getArgument(0, Runnable.class).run();
+            // The database committed, but the caller lost the acknowledgement.
+            when(friendQuery.list()).thenReturn(removal ? List.of() : List.of(forward))
+                .thenReturn(removal ? List.of() : List.of(reverse));
+            throw new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "commit acknowledgement lost");
+        }).when(friendDataOperator).transaction(any(Runnable.class));
+
+        assertThatThrownBy(() -> {
+            if (removal) {
+                service.removeFriend(player, "TestFriend");
+            } else {
+                service.acceptRequest(friend, "TestPlayer");
+            }
+        }).isInstanceOf(DataAccessException.class);
+        assertThat(player.nextComponentMessage()).isNull();
+        assertThat(friend.nextComponentMessage()).isNull();
+        assertThat(service.getPendingRequests(friendUuid)).hasSize(removal ? 0 : 1);
+        assertThat(service.areFriends(playerUuid, friendUuid)).isEqualTo(!removal);
+        assertThat(service.areFriends(friendUuid, playerUuid)).isEqualTo(!removal);
+    }
+
+    @Test
+    void rollsBackSecondInsertAndRetries() {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        drain(player);
+        drain(friend);
+        List<FriendshipData> rows = new ArrayList<>();
+        doAnswer(call -> {
+            int start = rows.size();
+            try {
+                call.getArgument(0, Runnable.class).run();
+            } catch (RuntimeException failure) {
+                rows.subList(start, rows.size()).clear();
+                throw failure;
+            }
+            return null;
+        }).when(friendDataOperator).transaction(any(Runnable.class));
+        doAnswer(call -> {
+            rows.add(call.getArgument(0, FriendshipData.class));
+            return null;
+        }).doThrow(new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "second insert"))
+          .doAnswer(call -> {
+              rows.add(call.getArgument(0, FriendshipData.class));
+              return null;
+          }).when(friendDataOperator).insert(any());
+
+        assertThatThrownBy(() -> service.acceptRequest(friend, "TestPlayer"))
+            .isInstanceOf(DataAccessException.class);
+        assertThat(rows).isEmpty();
+        assertThat(service.getPendingRequests(friendUuid)).hasSize(1);
+        assertThat(player.nextComponentMessage()).isNull();
+        assertThat(friend.nextComponentMessage()).isNull();
+        assertThat(service.acceptRequest(friend, "TestPlayer")).isTrue();
+        assertThat(rows).extracting(FriendshipData::getPlayerUuid, FriendshipData::getFriendUuid)
+            .containsExactlyInAnyOrder(tuple(playerUuid.toString(), friendUuid.toString()),
+                tuple(friendUuid.toString(), playerUuid.toString()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void retryChecksBothStoredDirections(boolean mutual) {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        var forward = FriendshipData.create(friendUuid, playerUuid, "TestPlayer", CLOCK.millis());
+        var reverse = FriendshipData.create(playerUuid, friendUuid, "TestFriend", CLOCK.millis());
+        when(friendQuery.list()).thenReturn(List.of(forward))
+            .thenReturn(mutual ? List.of(reverse) : List.of());
+
+        assertThat(service.acceptRequest(friend, "TestPlayer")).isEqualTo(mutual);
+        verify(friendDataOperator, never()).insert(any());
+        assertThat(service.getPendingRequests(friendUuid)).hasSize(mutual ? 0 : 1);
+    }
+
+    @Test
+    void removesBothDirectionsInTransaction() {
+        when(friendQuery.list()).thenReturn(List.of(
+            FriendshipData.create(playerUuid, friendUuid, "TestFriend", CLOCK.millis())));
+        doAnswer(call -> {
+            verify(friendQuery, never()).delete();
+            call.getArgument(0, Runnable.class).run();
+            verify(friendQuery, times(2)).delete();
+            return null;
+        }).when(friendDataOperator).transaction(any(Runnable.class));
+        assertThat(service.removeFriend(player, "TestFriend")).isTrue();
+        verify(friendDataOperator).transaction(any(Runnable.class));
+        verify(friendQuery, times(2)).delete();
     }
 
     // ==================== acceptRequest ====================
@@ -518,7 +681,7 @@ class FriendServiceTest {
             boolean result = service.removeFriend(player, "TestFriend");
 
             assertThat(result).isTrue();
-            verify(friendDataOperator).delById("friend-id");
+            verify(friendDataOperator).transaction(any(Runnable.class));
             // Reverse friendship should also be deleted via query
             verify(friendQuery, atLeastOnce()).delete();
         }
