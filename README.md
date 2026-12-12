@@ -278,14 +278,14 @@ if (mailService.isAvailable()) {
 
 ### TeleportService 传送服务
 
-好友传送功能使用框架提供的 `TeleportService`：
+好友传送功能使用框架提供的 `TeleportService`。
+`teleport` 在调用线程上同步执行。好友传送的冷却由调用方处理，UltiSocial 的好友命令和菜单都会在调用前检查冷却。
 
 ```java
 TeleportService teleportService = UltiTools.getInstance()
     .getDependenceManagers().getContext()
     .getBean(TeleportService.class);
 
-// 异步传送，带冷却检查
 teleportService.teleport(player, targetPlayer.getLocation());
 ```
 
