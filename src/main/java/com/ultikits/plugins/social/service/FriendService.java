@@ -448,13 +448,14 @@ public class FriendService {
     }
     
     /**
-     * Write one friend row. A write that fails is logged with its cause; a write that matched no
-     * stored row (another server sharing the database, or an administrator, removed it after this
-     * server cached it) is logged as the same failure, and the caller drops the cached list.
+     * Write only the field just edited. Log failures, including a row removed after caching.
      */
     private void writeFriend(FriendshipData friend) {
         try {
-            if (dataOperator.updateCounted(friend) == 0) {
+            var edit = friend.getLastEdit();
+            dataOperator.update(edit.column(), edit.value(), friend.getId());
+            // The column update returns no count. Check for a row removed since the menu opened.
+            if (dataOperator.getById(friend.getId()) == null) {
                 plugin.getLogger().error(ConsoleText.render(messages, "social.log.friend.update.failed"));
             }
         } catch (DataAccessException e) {

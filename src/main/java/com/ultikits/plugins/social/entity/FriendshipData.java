@@ -7,7 +7,9 @@ import com.ultikits.ultitools.annotations.Table;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.AllArgsConstructor;
+import lombok.AccessLevel;
+import lombok.Setter;
+import lombok.ToString;
 import lombok.Builder;
 
 import java.util.UUID;
@@ -21,8 +23,6 @@ import java.util.UUID;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
-@AllArgsConstructor
-@Builder
 @Table("friendships")
 public class FriendshipData extends BaseDataEntity<String> {
     
@@ -43,7 +43,35 @@ public class FriendshipData extends BaseDataEntity<String> {
     
     @Column("favorite")
     private boolean favorite;
-    
+
+    // Each server-thread edit sets one field immediately before the service writes it.
+    @Setter(AccessLevel.NONE)
+    @ToString.Exclude
+    private transient Edit lastEdit;
+
+    public record Edit(String column, Object value) {}
+
+    @Builder
+    public FriendshipData(String playerUuid, String friendUuid, String friendName, long createdTime,
+                          String nickname, boolean favorite) {
+        this.playerUuid = playerUuid;
+        this.friendUuid = friendUuid;
+        this.friendName = friendName;
+        this.createdTime = createdTime;
+        this.nickname = nickname;
+        this.favorite = favorite;
+    }
+
+    public void setFavorite(boolean favorite) {
+        this.favorite = favorite;
+        lastEdit = new Edit("favorite", favorite);
+    }
+
+    public void setNickname(String nickname) {
+        this.nickname = nickname;
+        lastEdit = new Edit("nickname", nickname);
+    }
+
     /**
      * Create a new friendship.
      * @deprecated Use {@link #create(UUID, UUID, String, long)} with an explicit timestamp.

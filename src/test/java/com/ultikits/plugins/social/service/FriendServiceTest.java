@@ -93,8 +93,7 @@ class FriendServiceTest {
         when(friendQuery.exists()).thenReturn(false);
         when(friendQuery.count()).thenReturn(0L);
         when(friendQuery.delete()).thenReturn(0);
-        // the stored row exists unless a test says otherwise: updateCounted writes it (1 row)
-        when(friendDataOperator.updateCounted(any())).thenReturn(1);
+        when(friendDataOperator.getById(any())).thenReturn(new FriendshipData());
 
         // Set up Query DSL chaining for blacklistDataOperator
         when(blacklistDataOperator.query()).thenReturn(blacklistQuery);
@@ -1414,6 +1413,32 @@ class FriendServiceTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void preservesConcurrentEdit(boolean toggleStar) {
+        var rows = module.getDataOperator(FriendshipData.class);
+        rows.insert(FriendshipData.create(playerUuid, friendUuid, "TestFriend", 1L));
+        registeredService.clearCache(playerUuid);
+        var cached = registeredService.getFriends(playerUuid).getFirst();
+
+        // A second session commits a separate copy after the menu loaded.
+        var other = FriendshipData.create(playerUuid, friendUuid, "TestFriend", 1L);
+        other.setId(cached.getId());
+        if (toggleStar) {
+            other.setNickname("Buddy");
+            rows.updateCounted(other);
+            registeredService.toggleFavorite(playerUuid, "TestFriend");
+        } else {
+            other.setFavorite(true);
+            rows.updateCounted(other);
+            registeredService.setNickname(playerUuid, "TestFriend", "Buddy");
+        }
+
+        var stored = rows.getById(cached.getId());
+        assertThat(stored.getNickname()).isEqualTo("Buddy");
+        assertThat(stored.isFavorite()).isTrue();
+    }
+
     // ==================== toggleFavorite ====================
 
     @Nested
@@ -1436,7 +1461,7 @@ class FriendServiceTest {
             service.toggleFavorite(playerUuid, "TestFriend");
 
             assertThat(friendship.isFavorite()).isTrue();
-            verify(friendDataOperator).updateCounted(friendship);
+            verify(friendDataOperator).update("favorite", true, friendship.getId());
         }
 
         @Test
@@ -1455,7 +1480,7 @@ class FriendServiceTest {
             service.toggleFavorite(playerUuid, "TestFriend");
 
             assertThat(friendship.isFavorite()).isFalse();
-            verify(friendDataOperator).updateCounted(friendship);
+            verify(friendDataOperator).update("favorite", false, friendship.getId());
         }
 
         @Test
@@ -1465,7 +1490,7 @@ class FriendServiceTest {
 
             service.toggleFavorite(playerUuid, "NonExistent");
 
-            verify(friendDataOperator, never()).updateCounted(any());
+            verify(friendDataOperator, never()).update(anyString(), any(), any());
         }
 
         @Test
@@ -1504,7 +1529,7 @@ class FriendServiceTest {
             service.toggleFavorite(playerUuid, "testfriend");
 
             assertThat(friendship.isFavorite()).isTrue();
-            verify(friendDataOperator).updateCounted(friendship);
+            verify(friendDataOperator).update("favorite", true, friendship.getId());
         }
 
         @Test
@@ -1520,7 +1545,7 @@ class FriendServiceTest {
             when(friendQuery.list()).thenReturn(
                     new ArrayList<>(Collections.singletonList(friendship)));
             doThrow(new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "test error"))
-                    .when(friendDataOperator).updateCounted(any());
+                    .when(friendDataOperator).update(anyString(), any(), any());
 
             setField(service, "plugin", module);
 
@@ -1552,21 +1577,21 @@ class FriendServiceTest {
 
         @Test
         @DisplayName("toggleFavorite logs the update-failed line when no row was written")
-        void toggleFavoriteLogsAZeroCount() throws Exception {
+        void toggleFavoriteLogsMissingRow() throws Exception {
             FriendshipData friendship = cachedFriendship();
-            when(friendDataOperator.updateCounted(friendship)).thenReturn(0);
+            when(friendDataOperator.getById(friendship.getId())).thenReturn(null);
 
             service.toggleFavorite(playerUuid, "TestFriend");
 
-            verify(friendDataOperator).updateCounted(friendship);
+            verify(friendDataOperator).update("favorite", true, friendship.getId());
             assertThat(log.messages(Level.SEVERE)).containsExactly(failedWriteLine());
         }
 
         @Test
         @DisplayName("toggleFavorite drops the cached list when no row was written, so the next view re-reads the stored rows")
-        void toggleFavoriteDropsTheCacheOnAZeroCount() throws Exception {
+        void toggleFavoriteDropsTheCacheForMissingRow() throws Exception {
             FriendshipData friendship = cachedFriendship();
-            when(friendDataOperator.updateCounted(friendship)).thenReturn(0);
+            when(friendDataOperator.getById(friendship.getId())).thenReturn(null);
 
             service.getFriends(playerUuid); // populate cache
             service.toggleFavorite(playerUuid, "TestFriend");
@@ -1577,21 +1602,21 @@ class FriendServiceTest {
 
         @Test
         @DisplayName("setNickname logs the update-failed line when no row was written")
-        void setNicknameLogsAZeroCount() throws Exception {
+        void setNicknameLogsMissingRow() throws Exception {
             FriendshipData friendship = cachedFriendship();
-            when(friendDataOperator.updateCounted(friendship)).thenReturn(0);
+            when(friendDataOperator.getById(friendship.getId())).thenReturn(null);
 
             service.setNickname(playerUuid, "TestFriend", "Buddy");
 
-            verify(friendDataOperator).updateCounted(friendship);
+            verify(friendDataOperator).update("nickname", "Buddy", friendship.getId());
             assertThat(log.messages(Level.SEVERE)).containsExactly(failedWriteLine());
         }
 
         @Test
         @DisplayName("setNickname drops the cached list when no row was written")
-        void setNicknameDropsTheCacheOnAZeroCount() throws Exception {
+        void setNicknameDropsTheCacheForMissingRow() throws Exception {
             FriendshipData friendship = cachedFriendship();
-            when(friendDataOperator.updateCounted(friendship)).thenReturn(0);
+            when(friendDataOperator.getById(friendship.getId())).thenReturn(null);
 
             service.getFriends(playerUuid); // populate cache
             service.setNickname(playerUuid, "TestFriend", "Buddy");
@@ -1608,7 +1633,7 @@ class FriendServiceTest {
             service.toggleFavorite(playerUuid, "TestFriend");
             service.setNickname(playerUuid, "TestFriend", "Buddy");
 
-            verify(friendDataOperator, times(2)).updateCounted(friendship);
+            verify(friendDataOperator, times(2)).getById(friendship.getId());
             assertThat(log.messages(Level.SEVERE)).isEmpty();
         }
     }
@@ -1634,7 +1659,7 @@ class FriendServiceTest {
             service.setNickname(playerUuid, "TestFriend", "BestBuddy");
 
             assertThat(friendship.getNickname()).isEqualTo("BestBuddy");
-            verify(friendDataOperator).updateCounted(friendship);
+            verify(friendDataOperator).update("nickname", "BestBuddy", friendship.getId());
         }
 
         @Test
@@ -1644,7 +1669,7 @@ class FriendServiceTest {
 
             service.setNickname(playerUuid, "NonExistent", "Nickname");
 
-            verify(friendDataOperator, never()).updateCounted(any());
+            verify(friendDataOperator, never()).update(anyString(), any(), any());
         }
 
         @Test
@@ -1695,7 +1720,7 @@ class FriendServiceTest {
             when(friendQuery.list()).thenReturn(
                     new ArrayList<>(Collections.singletonList(friendship)));
             doThrow(new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "test error"))
-                    .when(friendDataOperator).updateCounted(any());
+                    .when(friendDataOperator).update(anyString(), any(), any());
 
             setField(service, "plugin", module);
 
