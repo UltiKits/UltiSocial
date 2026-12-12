@@ -946,6 +946,19 @@ class FriendServiceTest {
         assertThat(registeredService.getFriendCount(friendUuid)).isZero();
     }
 
+    @Test
+    void expiredRequestTakesPrecedenceOverStoredBlock() throws Exception {
+        assertThat(service.sendRequest(player, friend)).isTrue();
+        drain(friend);
+        when(blacklistQuery.exists()).thenReturn(true);
+        setField(service, "clock", Clock.offset(CLOCK, java.time.Duration.ofSeconds(config.getRequestTimeout() + 1L)));
+
+        assertThat(service.acceptRequest(friend, player.getName())).isFalse();
+        assertMessage(friend, "social.request.expired");
+        verify(blacklistQuery, never()).exists();
+        verify(friendDataOperator, never()).insert(any());
+    }
+
     // ==================== Blacklist ====================
 
     @Nested

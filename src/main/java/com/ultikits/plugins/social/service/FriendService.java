@@ -158,11 +158,6 @@ public class FriendService {
         FriendRequest request = null;
         for (FriendRequest req : requests) {
             if (req.getSenderName().equalsIgnoreCase(senderName)) {
-                if (isRequestBlocked(receiverUuid, req.getSender())) {
-                    messages.send(receiver, ConfigTextDefaults.BLOCKED_MESSAGE.player(
-                        messages, config.getBlockedMessage(), req.getSenderName()));
-                    return false;
-                }
                 request = req;
                 break;
             }
@@ -170,6 +165,11 @@ public class FriendService {
         
         if (request == null || request.isExpired(config.getRequestTimeout(), clock.millis())) {
             messages.send(receiver, messages.key("social.request.expired"));
+            return false;
+        }
+        if (isRequestBlocked(receiverUuid, request.getSender())) {
+            messages.send(receiver, ConfigTextDefaults.BLOCKED_MESSAGE.player(
+                messages, config.getBlockedMessage(), request.getSenderName()));
             return false;
         }
         
