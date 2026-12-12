@@ -274,8 +274,8 @@ GameMailService mailService = UltiTools.getInstance()
     .orElse(null);
 
 if (mailService != null && mailService.isAvailable()) {
-    mailService.sendMail(receiverUuid, "系统", "好友请求", 
-        senderName + " 想和你成为好友！", null);
+    mailService.sendMail(null, "系统", receiverName, "好友请求",
+        senderName + " 想和你成为好友！");
 }
 ```
 
