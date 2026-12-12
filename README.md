@@ -35,19 +35,19 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 
 | 命令 | 描述 | 权限 |
 |------|------|------|
-| `/friend` | 打开好友列表 GUI | `ultisocial.friend` |
-| `/friend list` | 文字列出所有好友 | `ultisocial.friend` |
-| `/friend add <玩家>` | 发送好友请求 | `ultisocial.friend` |
-| `/friend accept <玩家>` | 接受好友请求 | `ultisocial.friend` |
-| `/friend deny <玩家>` | 拒绝好友请求 | `ultisocial.friend` |
-| `/friend remove <玩家>` | 删除好友 | `ultisocial.friend` |
-| `/friend tp <好友>` | 传送到好友位置 | `ultisocial.friend.tp` |
-| `/friend msg <好友> <消息>` | 向好友发送私聊 | `ultisocial.friend.msg` |
-| `/friend requests` | 查看待处理请求 | `ultisocial.friend` |
-| `/friend block <玩家>` | 将玩家加入黑名单 | `ultisocial.friend.block` |
-| `/friend unblock <玩家>` | 将玩家移出黑名单 | `ultisocial.friend.block` |
-| `/friend blocklist` | 打开黑名单 GUI | `ultisocial.friend.block` |
-| `/friend help` | 显示帮助信息 | `ultisocial.friend` |
+| `/friend` | 打开好友列表 GUI | `ultisocial.use` |
+| `/friend list` | 文字列出所有好友 | `ultisocial.use` |
+| `/friend add <玩家>` | 发送好友请求 | `ultisocial.use` |
+| `/friend accept <玩家>` | 接受好友请求 | `ultisocial.use` |
+| `/friend deny <玩家>` | 拒绝好友请求 | `ultisocial.use` |
+| `/friend remove <玩家>` | 删除好友 | `ultisocial.use` |
+| `/friend tp <好友>` | 传送到好友位置 | `ultisocial.use` |
+| `/friend msg <好友> <消息>` | 向好友发送私聊 | `ultisocial.use` |
+| `/friend requests` | 查看待处理请求 | `ultisocial.use` |
+| `/friend block <玩家>` | 将玩家加入黑名单 | `ultisocial.use` |
+| `/friend unblock <玩家>` | 将玩家移出黑名单 | `ultisocial.use` |
+| `/friend blocklist` | 打开黑名单 GUI | `ultisocial.use` |
+| `/friend help` | 显示帮助信息 | `ultisocial.use` |
 
 ## 🎨 GUI 界面
 
@@ -192,50 +192,69 @@ UltiSocial 支持多种数据存储方式（由 UltiTools-API 统一管理）：
 
 ### 获取 FriendService
 
+UltiSocial 加载后，从它自己的容器获取 `FriendService`。
+
 ```java
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.plugins.social.service.FriendService;
 
-// 从容器获取服务
 FriendService friendService = UltiTools.getInstance()
-    .getContext()
-    .getBean(FriendService.class);
+    .getPluginManager().getPluginList().stream()
+    .filter(module -> "UltiSocial".equals(module.getPluginName()))
+    .findFirst()
+    .orElseThrow(() -> new IllegalStateException("UltiSocial is not loaded"))
+    .getContext().getBean(FriendService.class);
 ```
 
 ### 主要 API 方法
 
+调用 `sendRequest(sender, receiver)` 发送好友请求。接收方可用发送者的玩家名调用
+`acceptRequest(receiver, senderName)` 接受待处理请求，或用 `denyRequest(receiver, senderName)` 拒绝。接受请求会为双方建立好友关系。
+
 ```java
-// 好友关系管理
+// Friendships
 boolean areFriends(UUID player1, UUID player2);
-List<FriendData> getFriends(UUID playerUuid);
-void addFriend(UUID playerUuid, UUID friendUuid, String friendName);
-void removeFriend(UUID playerUuid, UUID friendUuid);
+List<FriendshipData> getFriends(UUID playerUuid);
+boolean removeFriend(Player player, String friendName);
 
-// 好友请求
-boolean sendRequest(UUID senderUuid, String senderName, UUID receiverUuid);
-void acceptRequest(UUID senderUuid, UUID receiverUuid);
-void denyRequest(UUID senderUuid, UUID receiverUuid);
-List<FriendRequestData> getPendingRequests(UUID playerUuid);
+// Friend requests
+boolean sendRequest(Player sender, Player receiver);
+boolean acceptRequest(Player receiver, String senderName);
+boolean denyRequest(Player receiver, String senderName);
+List<FriendRequest> getPendingRequests(UUID playerUuid);
 
-// 黑名单功能
-boolean addToBlacklist(UUID playerUuid, UUID blockedUuid, String blockedName, String reason);
-boolean removeFromBlacklist(UUID playerUuid, UUID blockedUuid);
-boolean isBlocked(UUID player1, UUID player2); // 双向检查
-boolean isBlockedBy(UUID playerUuid, UUID blockerUuid); // 单向检查
+// Blacklist
+boolean addToBlacklist(UUID blockerUuid, UUID blockedUuid, String blockedName, String reason);
+boolean removeFromBlacklist(UUID blockerUuid, UUID blockedUuid);
+boolean isBlocked(UUID player1, UUID player2); // Checks both directions
+boolean isBlockedBy(UUID blockerUuid, UUID blockedUuid); // Checks whether the first player blocked the second
 List<BlacklistData> getBlacklist(UUID playerUuid);
 ```
 
 ### 事件监听示例
 
+用上面取得的服务创建 `FriendJoinListener`，再通过 Bukkit 的 `registerEvents` 注册监听器。
+
 ```java
-@EventListener
-public void onPlayerJoin(PlayerJoinEvent event) {
-    FriendService friendService = UltiTools.getInstance()
-        .getContext()
-        .getBean(FriendService.class);
-    
-    List<FriendData> friends = friendService.getFriends(event.getPlayer().getUniqueId());
-    // 处理好友逻辑...
+import com.ultikits.plugins.social.entity.FriendshipData;
+import com.ultikits.plugins.social.service.FriendService;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import java.util.List;
+
+public class FriendJoinListener implements Listener {
+    private final FriendService friendService;
+
+    public FriendJoinListener(FriendService friendService) {
+        this.friendService = friendService;
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        List<FriendshipData> friends = friendService.getFriends(event.getPlayer().getUniqueId());
+        // Use the player's friend list here.
+    }
 }
 ```
 
@@ -274,11 +293,7 @@ teleportService.teleport(player, targetPlayer.getLocation());
 
 | 权限节点 | 描述 | 默认 |
 |----------|------|------|
-| `ultisocial.friend` | 基础好友功能 | true |
-| `ultisocial.friend.tp` | 好友传送功能 | true |
-| `ultisocial.friend.msg` | 好友私聊功能 | true |
-| `ultisocial.friend.block` | 黑名单功能 | true |
-| `ultisocial.friend.bypass` | 绕过好友数量限制 | op |
+| `ultisocial.use` | 所有 `/friend` 命令 | 仅 OP（非 OP 玩家需要显式授予此权限） |
 | `ultisocial.notify.world` | Explicit deny opts out of receiving and announcing world arrivals / 显式拒绝则关闭接收与到达公告 | allowed when unset / 未设置时允许 |
 
 ## 🌐 多语言支持
