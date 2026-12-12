@@ -122,6 +122,7 @@ public class SocialMenus {
 
         final void refresh(GridSession session, List<Row> updated) {
             entries = updated;
+            page = Math.min(page, Math.max(0, Math.ceilDiv(entries.size(), PAGE_SIZE) - 1));
             session.update(grid());
         }
 

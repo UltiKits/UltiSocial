@@ -121,6 +121,8 @@ friendship intact and sends no confirmation.
 | ultisocial.gui.block-list | Six-row Grid displaying 45 blocked players per page, with a player head, block time and optional reason. Left or Shift+left unblocks; the Back button in slot 47 opens the friends menu. The empty state occupies slot 22. Grid defaults let players rearrange their own inventory below the menu, suppress repeated same-slot left-clicks within 250 ms, and ignore icon double-click events | gui | `ultisocial.friend.blocklist` | n/a | n/a | player | brief | SocialMenus#openBlacklist |
 | ultisocial.gui.friend-list | Six-row Grid showing 45 friends per page with a player head, presence, world, game mode, add date and click tips. An ordinary left-click queues teleport only if enabled and off cooldown; the action checks the live target, stored friendship and both block directions. Shift+left toggles the counted favorite write. Right-click shows the private-message hint for online friends and removes offline friends; Shift+right always removes. Grid closes before the pending requests command runs on the following tick. Both screens use the same Grid defaults | gui | `ultisocial.friend.open` | n/a | n/a | player | brief | SocialMenus#openFriends, FriendService#validateTeleportFriendship, FriendService#removeFriendIfPresent |
 
+When the current page disappears during a refresh, both menus show the last remaining page. An empty list stays on page one.
+
 ## Player Presence Notifications
 
 `SocialListener` — class-level `@EventListener`. Its three `@EventHandler` methods are catalogued here.

@@ -136,6 +136,34 @@ class SocialMenusTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void refreshAfterLastEntryDisappearsReturnsToPreviousPage(boolean blacklist) {
+        var owner = viewer.getUniqueId();
+        for (int i = 0; i < 46; i++) {
+            if (blacklist) {
+                module.getDataOperator(BlacklistData.class).insert(BlacklistData.create(owner, UUID.randomUUID(), "B" + i));
+            } else {
+                module.getDataOperator(FriendshipData.class).insert(FriendshipData.create(owner, UUID.randomUUID(), "F" + i));
+            }
+        }
+        var session = blacklist ? menus.openBlacklist(viewer) : menus.openFriends(viewer);
+        time.advanceTicks(1);
+        click(53, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        time.advanceTicks(2);
+        assertThat(pageNumber(session)).isEqualTo("Page 2 / 2");
+        if (blacklist) {
+            click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        } else {
+            // Another session removed a friend before this favorite refresh.
+            module.getDataOperator(FriendshipData.class).delById(friends.getFriends(owner).getFirst().getId());
+            click(0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        }
+        time.advanceTicks(2);
+        assertThat(pageNumber(session)).isEqualTo("Page 1 / 1");
+        assertThat(session.current().item(GridSlot.ofIndex(44))).isPresent();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void sameSlotRapidLeftClickPagesOnceAndDoubleClickNeverPages(boolean blacklist) {
         for (int index = 0; index < 136; index++) {
             if (blacklist) {
@@ -191,7 +219,7 @@ class SocialMenusTest {
     }
 
     @Test
-    void previousArrowStillReturnsFromAFormerLastPageAfterSeveralRowsDisappear() {
+    void refreshReturnsToFirstPageWhenAllRowsDisappear() {
         var rows = module.getDataOperator(BlacklistData.class);
         for (int entry = 0; entry < 91; entry++) {
             rows.insert(BlacklistData.create(viewer.getUniqueId(), UUID.randomUUID(), "Blocked" + entry));
@@ -206,12 +234,6 @@ class SocialMenusTest {
         var cached = friends.getBlacklist(viewer.getUniqueId());
         cached.subList(0, 90).forEach(row -> rows.delById(row.getId()));
         click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 3 / 1");
-        click(45, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 2 / 1");
-        click(45, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
         time.advanceTicks(2);
         assertThat(pageNumber(session)).isEqualTo("Page 1 / 1");
     }
