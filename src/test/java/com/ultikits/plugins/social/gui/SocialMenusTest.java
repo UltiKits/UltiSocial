@@ -24,6 +24,9 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.GameMode;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -33,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
@@ -322,6 +326,49 @@ class SocialMenusTest {
         }
         assertThat(session.isOpen()).isEqualTo(change.equals("offline-before-click"));
         assertThat(viewer.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"command", "menu", "bukkit"})
+    void cancelledTeleportAllowsImmediateRetry(String source) {
+        var target = linkedTarget();
+        target.teleport(target.getLocation().add(6, 0, 0));
+        var start = viewer.getLocation();
+        server.getPluginManager().registerEvents(new Listener() {
+            private boolean first = true;
+
+            @EventHandler
+            public void cancelFirst(PlayerTeleportEvent event) {
+                if (first && event.getPlayer().equals(viewer)) {
+                    first = false;
+                    event.setCancelled(true);
+                }
+            }
+        }, MockBukkit.createMockPlugin());
+
+        attemptTeleport(source, target);
+        assertThat(viewer.getLocation()).isEqualTo(start);
+        assertThat(friends.getRemainingCooldown(viewer.getUniqueId())).isZero();
+        assertThat(viewer.nextComponentMessage()).isNull();
+
+        attemptTeleport(source, target);
+        assertThat(viewer.getLocation()).isEqualTo(target.getLocation());
+        assertThat(friends.getRemainingCooldown(viewer.getUniqueId())).isEqualTo(30);
+        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.success"), string("player", "Target"));
+        assertThat(viewer.nextComponentMessage()).isNull();
+    }
+
+    private void attemptTeleport(String source, PlayerMock target) {
+        if (source.equals("bukkit")) {
+            friends.teleportToFriend(viewer, target, target.getName(), null);
+        } else if (source.equals("command")) {
+            assertThat(server.dispatchCommand(viewer, "friend tp Target")).isTrue();
+        } else {
+            menus.openFriends(viewer);
+            time.advanceTicks(1);
+            click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        }
+        time.advanceTicks(3);
     }
 
     @Test

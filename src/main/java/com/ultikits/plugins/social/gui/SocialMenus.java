@@ -240,13 +240,7 @@ public class SocialMenus {
                     return;
                 }
                 click.session().close();
-                if (teleportService != null) {
-                    teleportService.teleport(viewer, target.getLocation());
-                } else {
-                    viewer.teleport(target.getLocation());
-                }
-                friends.setTpCooldown(viewer.getUniqueId());
-                messages.send(viewer, messages.key("social.tp.success"), Arg.string("player", name));
+                friends.teleportToFriend(viewer, target, name, teleportService);
             });
         }
     }
