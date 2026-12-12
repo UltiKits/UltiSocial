@@ -345,6 +345,27 @@ class SocialMenusTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void ordinaryRightClickPreservesBothRowsWhenFriendIsOffline(boolean onlineAtRender) {
+        var target = linkedTarget();
+        if (!onlineAtRender) target.disconnect();
+        menus.openFriends(viewer);
+        time.advanceTicks(1);
+        if (onlineAtRender) target.disconnect();
+        drain();
+
+        click(0, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
+        time.advanceTicks(2);
+
+        var rows = module.getDataOperator(FriendshipData.class);
+        assertThat(rows.query().where("player_uuid").eq(viewer.getUniqueId().toString()).list()).hasSize(1);
+        assertThat(rows.query().where("player_uuid").eq(target.getUniqueId().toString()).list()).hasSize(1);
+        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.friend.not.online"),
+            string("player", "Target"));
+        assertThat(viewer.nextComponentMessage()).isNull();
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void closingBeforeTheNextUiTickDiscardsTheQueuedFriendRemoval(boolean closeBeforeTick) {
         var target = linkedTarget();
@@ -405,10 +426,8 @@ class SocialMenusTest {
         drain();
         menus.openFriends(viewer);
         time.advanceTicks(1);
-        var kind = online ? ClickType.SHIFT_RIGHT : ClickType.RIGHT;
-        var action = online ? InventoryAction.MOVE_TO_OTHER_INVENTORY : InventoryAction.PICKUP_HALF;
-        click(0, kind, action);
-        click(0, kind, action);
+        click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
         time.advanceTicks(2);
         var assertions = new MessageAssertions(messages);
         assertions.assertMessage(viewer, messages.key("social.friend.removed"), string("player", "Target"));

@@ -199,14 +199,14 @@ public class SocialMenus {
                     messages.send(viewer, messages.key("social.favorite.updated"));
                 }
                 case LEFT -> teleport(click, uuid, name);
-                case RIGHT, SHIFT_RIGHT -> {
-                    boolean remove = click.kind() == ClickKind.SHIFT_RIGHT || Bukkit.getPlayer(uuid) == null;
+                case RIGHT -> {
                     click.session().close();
-                    if (remove) {
-                        friends.removeFriendIfPresent(viewer, uuid);
-                    } else {
-                        messages.send(viewer, messages.key("social.msg.use.command"), Arg.string("player", name));
-                    }
+                    String key = Bukkit.getPlayer(uuid) == null ? "social.friend.not.online" : "social.msg.use.command";
+                    messages.send(viewer, messages.key(key), Arg.string("player", name));
+                }
+                case SHIFT_RIGHT -> {
+                    click.session().close();
+                    friends.removeFriendIfPresent(viewer, uuid);
                 }
                 default -> { }
             }
