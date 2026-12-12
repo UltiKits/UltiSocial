@@ -165,6 +165,21 @@ class SocialMenusTest {
         assertThat(pageNumber(session)).isEqualTo("Page 3 / 4");
     }
 
+    @Test
+    void blacklistTitleTracksUnblocksInTheOpenMenu() {
+        assertThat(friends.addToBlacklist(viewer, server.addPlayer("First"), null)).isTrue();
+        assertThat(friends.addToBlacklist(viewer, server.addPlayer("Second"), null)).isTrue();
+        drain();
+        var session = menus.openBlacklist(viewer);
+        time.advanceTicks(1);
+        assertThat(render(session.current().title())).isEqualTo("Blacklist Management (2)");
+
+        click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        time.advanceTicks(2);
+        assertThat(friends.getBlacklist(viewer.getUniqueId())).hasSize(1);
+        assertThat(render(session.current().title())).isEqualTo("Blacklist Management (1)");
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void blacklistKeepsLeftAndShiftLeftUnblockAndBackButton(boolean shift) {
