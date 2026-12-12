@@ -267,7 +267,7 @@ public class FriendJoinListener implements Listener {
 // GameMailService 接口由 UltiMail 实现
 // 使用 @Service(priority = 100) 优先级覆盖默认的 NoOp 实现
 GameMailService mailService = UltiTools.getInstance()
-    .getContext()
+    .getDependenceManagers().getContext()
     .getHighestPriorityBean(GameMailService.class);
 
 if (mailService.isAvailable()) {
@@ -282,7 +282,7 @@ if (mailService.isAvailable()) {
 
 ```java
 TeleportService teleportService = UltiTools.getInstance()
-    .getContext()
+    .getDependenceManagers().getContext()
     .getBean(TeleportService.class);
 
 // 异步传送，带冷却检查
