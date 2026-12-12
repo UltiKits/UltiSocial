@@ -194,7 +194,7 @@ public class SocialMenus {
             String name = entry.getFriendName();
             switch (click.kind()) {
                 case SHIFT_LEFT -> {
-                    friends.toggleFavorite(viewer.getUniqueId(), name);
+                    friends.toggleFavoriteByUuid(viewer.getUniqueId(), uuid);
                     friends.clearCache(viewer.getUniqueId());
                     refresh(click.session(), friends.getFriends(viewer.getUniqueId()));
                     messages.send(viewer, messages.key("social.favorite.updated"));
@@ -274,7 +274,7 @@ public class SocialMenus {
             }
             item.addLore(Text.plain("")).addLore(message("social.gui.click.unblock"))
                 .addLore(message("social.gui.unblock.hint"));
-            set(grid, slot, item.build(), click -> unblock(click, name));
+            set(grid, slot, item.build(), click -> unblock(click, uuid, name));
         }
 
         @Override
@@ -291,11 +291,11 @@ public class SocialMenus {
             }
         }
 
-        private void unblock(GridClick click, String name) {
+        private void unblock(GridClick click, UUID uuid, String name) {
             if (click.kind() != ClickKind.LEFT && click.kind() != ClickKind.SHIFT_LEFT) {
                 return;
             }
-            if (friends.removeFromBlacklist(viewer, name)) {
+            if (friends.removeFromBlacklist(viewer.getUniqueId(), uuid)) {
                 messages.send(viewer, messages.key("social.player.unblocked"), Arg.string("player", name));
                 friends.clearCache(viewer.getUniqueId());
                 refresh(click.session(), friends.getBlacklist(viewer.getUniqueId()));

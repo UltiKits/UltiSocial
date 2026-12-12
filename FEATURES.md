@@ -108,7 +108,9 @@ handler: module enable and reload drive them. There are six `event` rows in tota
 | ultisocial.friend.remove | Remove an existing friendship, atomically removing BOTH sides' `FriendshipData` rows (all stored rows for the pair, including duplicates). Outcome messages come from the language file (`not_friend`) or `messages.friend_removed` (stock text follows the recipient's language; configured overrides are preserved) | command | `/friend remove <player>` | ultisocial.use | player | player | brief | FriendCommand#removeFriend, FriendService#removeFriend |
 | ultisocial.friend.requests | List the sender's own pending (received) friend requests, each with an inline hint naming the exact `/friend accept` command to run; every line comes from the language file | command | `/friend requests` | ultisocial.use | player | player | brief | FriendCommand#viewRequests |
 | ultisocial.friend.tp | Teleport the sender to an online friend, subject to `tp_to_friend.enabled` and a per-sender cooldown (`tp_to_friend.cooldown`); uses the framework's `TeleportService` if a bean is available, otherwise falls back to `Player#teleport` directly. Every reply (disabled, not a friend, offline, cooldown, success) comes from the language file | command | `/friend tp <player>` | ultisocial.use | player | player | brief | FriendCommand#teleportToFriend, FriendService#canTeleport |
-| ultisocial.friend.unblock | Remove a player from the sender's blacklist by name; both replies come from the language file (`player_unblocked`, `not_in_blocklist`); the configuration key `messages.player_unblocked`, which nothing ever read, is removed (`UltiKits/UltiSocial#23`) | command | `/friend unblock <player>` | ultisocial.use | player | player | brief | FriendCommand#unblockPlayer, FriendService#removeFromBlacklist |
+| ultisocial.friend.unblock | Remove a player from the sender's blacklist by name. Replies use the language file; the configuration key `messages.player_unblocked`, which nothing ever read, is removed (`UltiKits/UltiSocial#23`) | command | `/friend unblock <player>` | ultisocial.use | player | player | brief | FriendCommand#unblockPlayer, FriendService#unblockByName |
+
+The remove, tp, msg and unblock subcommands refuse an ambiguous stored name and tell the sender when multiple UUIDs match, ignoring case.
 
 ## GUI
 
@@ -120,6 +122,8 @@ friendship intact and sends no confirmation.
 |---|---|---|---|---|---|---|---|---|
 | ultisocial.gui.block-list | Six-row Grid displaying 45 blocked players per page, with a player head, block time and optional reason. Left or Shift+left unblocks; the Back button in slot 47 opens the friends menu. The empty state occupies slot 22. Grid defaults let players rearrange their own inventory below the menu, suppress repeated same-slot left-clicks within 250 ms, and ignore icon double-click events | gui | `ultisocial.friend.blocklist` | n/a | n/a | player | brief | SocialMenus#openBlacklist |
 | ultisocial.gui.friend-list | Six-row Grid showing 45 friends per page with a player head, presence, world, game mode, add date and click tips. An ordinary left-click queues teleport only if enabled and off cooldown; the action checks the live target, stored friendship and both block directions. Shift+left toggles the counted favorite write. Right-click shows the private-message hint for online friends and removes offline friends; Shift+right always removes. Grid closes before the pending requests command runs on the following tick. Both screens use the same Grid defaults | gui | `ultisocial.friend.open` | n/a | n/a | player | brief | SocialMenus#openFriends, FriendService#validateTeleportFriendship, FriendService#removeFriendIfPresent |
+
+Unblock and favorite clicks target the UUID of the selected head, even when stored names match.
 
 When the current page disappears during a refresh, both menus show the last remaining page. An empty list stays on page one.
 

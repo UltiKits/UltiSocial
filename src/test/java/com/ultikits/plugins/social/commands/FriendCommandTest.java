@@ -2,6 +2,7 @@ package com.ultikits.plugins.social.commands;
 
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.ultikits.plugins.social.UltiSocial;
+import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import org.bukkit.Material;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,6 +71,31 @@ class FriendCommandTest {
         for (var online : List.copyOf(server.getOnlinePlayers())) {
             ((PlayerMock) online).disconnect();
         }
+    }
+
+    @Test
+    void ambiguousUnblockLeavesBothPlayersBlocked() {
+        var owner = player.getUniqueId();
+        var rows = module.getDataOperator(BlacklistData.class);
+        rows.insert(BlacklistData.create(owner, UUID.randomUUID(), "Shared", null, 1L));
+        rows.insert(BlacklistData.create(owner, UUID.randomUUID(), "SHARED", null, 2L));
+        friends.clearCache(owner);
+        run(player, "unblock shared");
+        assertThat(friends.getBlacklist(owner)).hasSize(2);
+        reply(player, "social.name.ambiguous", string("player", "shared"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"remove shared", "tp shared", "msg shared hello"})
+    void ambiguousFriendCommandRefusesToPickAPlayer(String input) {
+        var owner = player.getUniqueId();
+        var rows = module.getDataOperator(FriendshipData.class);
+        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "Shared", 1L));
+        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "SHARED", 2L));
+        friends.clearCache(owner);
+        run(player, input);
+        assertThat(friends.getFriends(owner)).hasSize(2);
+        reply(player, "social.name.ambiguous", string("player", "shared"));
     }
 
     @Test

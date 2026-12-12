@@ -135,20 +135,11 @@ public class FriendCommand extends BaseCommandExecutor {
             return;
         }
         
-        List<FriendshipData> friends = friendService.getFriends(player.getUniqueId());
-        FriendshipData targetFriend = null;
-        for (FriendshipData friend : friends) {
-            if (friend.getFriendName().equalsIgnoreCase(friendName)) {
-                targetFriend = friend;
-                break;
-            }
-        }
-        
+        FriendshipData targetFriend = friendService.resolveFriend(player, friendName, "social.not.friend");
         if (targetFriend == null) {
-            messages.send(player, messages.key("social.not.friend"), Arg.string("player", friendName));
             return;
         }
-        
+
         Player target = Bukkit.getPlayer(UUID.fromString(targetFriend.getFriendUuid()));
         if (target == null) {
             messages.send(player, messages.key("social.friend.not.online"), Arg.string("player", friendName));
@@ -178,20 +169,11 @@ public class FriendCommand extends BaseCommandExecutor {
     public void sendMessage(@CmdSender Player sender, @CmdParam("player") String friendName, 
                            @CmdParam("message") String[] messageParts) {
         // Check if target is friend
-        List<FriendshipData> friends = friendService.getFriends(sender.getUniqueId());
-        FriendshipData targetFriend = null;
-        for (FriendshipData friend : friends) {
-            if (friend.getFriendName().equalsIgnoreCase(friendName)) {
-                targetFriend = friend;
-                break;
-            }
-        }
-        
+        FriendshipData targetFriend = friendService.resolveFriend(sender, friendName, "social.msg.only.friend");
         if (targetFriend == null) {
-            messages.send(sender, messages.key("social.msg.only.friend"), Arg.string("player", friendName));
             return;
         }
-        
+
         Player target = Bukkit.getPlayer(UUID.fromString(targetFriend.getFriendUuid()));
         if (target == null) {
             messages.send(sender, messages.key("social.friend.not.online"), Arg.string("player", friendName));
@@ -263,13 +245,13 @@ public class FriendCommand extends BaseCommandExecutor {
     
     @CmdMapping(format = "unblock <player>")
     public void unblockPlayer(@CmdSender Player player, @CmdParam("player") String targetName) {
-        if (friendService.removeFromBlacklist(player, targetName)) {
-            messages.send(player, messages.key("social.player.unblocked"), Arg.string("player", targetName));
-        } else {
-            messages.send(player, messages.key("social.not.in.blocklist"), Arg.string("player", targetName));
+        switch (friendService.unblockByName(player.getUniqueId(), targetName)) {
+            case REMOVED -> messages.send(player, messages.key("social.player.unblocked"), Arg.string("player", targetName));
+            case NOT_FOUND -> messages.send(player, messages.key("social.not.in.blocklist"), Arg.string("player", targetName));
+            case AMBIGUOUS -> messages.send(player, messages.key("social.name.ambiguous"), Arg.string("player", targetName));
         }
     }
-    
+
     @CmdMapping(format = "blocklist")
     public void openBlockList(@CmdSender Player player) {
         menus.openBlacklist(player);

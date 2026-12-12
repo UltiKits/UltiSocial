@@ -239,6 +239,38 @@ class SocialMenusTest {
     }
 
     @Test
+    void unblockTargetsClickedUuidWhenNamesMatch() {
+        var owner = viewer.getUniqueId();
+        var rows = module.getDataOperator(BlacklistData.class);
+        var newer = UUID.randomUUID();
+        rows.insert(BlacklistData.create(owner, UUID.randomUUID(), "Shared", null, 1L));
+        rows.insert(BlacklistData.create(owner, newer, "Shared", null, 2L));
+        friends.clearCache(owner);
+        menus.openBlacklist(viewer);
+        time.advanceTicks(1);
+        click(1, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        time.advanceTicks(2);
+        assertThat(friends.isBlockedBy(owner, newer)).isTrue();
+        assertThat(friends.getBlacklist(owner)).hasSize(1);
+    }
+
+    @Test
+    void favoriteTargetsClickedUuidWhenNamesMatch() {
+        var owner = viewer.getUniqueId();
+        var rows = module.getDataOperator(FriendshipData.class);
+        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "Shared", 1L));
+        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "Shared", 2L));
+        friends.clearCache(owner);
+        menus.openFriends(viewer);
+        time.advanceTicks(1);
+        var clicked = friends.getFriends(owner).get(1).getFriendUuid();
+        click(1, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        time.advanceTicks(2);
+        assertThat(friends.getFriends(owner)).filteredOn(FriendshipData::isFavorite)
+            .extracting(FriendshipData::getFriendUuid).containsExactly(clicked);
+    }
+
+    @Test
     void blacklistHeadShowsTimestampAndOnlyNonemptyReason() {
         var rows = module.getDataOperator(BlacklistData.class);
         for (String reason : new String[]{null, "", "&a<red>"}) {

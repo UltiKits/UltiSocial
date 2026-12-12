@@ -1419,6 +1419,15 @@ class FriendServiceTest {
     @Nested
     @DisplayName("toggleFavorite")
     class ToggleFavorite {
+        @Test
+        void ambiguousNameDoesNotEditEitherFriend() {
+            var first = FriendshipData.create(playerUuid, friendUuid, "Shared", 1L);
+            var second = FriendshipData.create(playerUuid, UUID.randomUUID(), "SHARED", 2L);
+            when(friendQuery.list()).thenReturn(List.of(first, second));
+            service.toggleFavorite(playerUuid, "shared");
+            service.setNickname(playerUuid, "shared", "Buddy");
+            verify(friendDataOperator, never()).updateCounted(any());
+        }
 
         @Test
         @DisplayName("Should toggle favorite status")
