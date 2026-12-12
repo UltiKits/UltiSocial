@@ -197,14 +197,19 @@ public class FriendService {
                     Arg.string("player", request.getSenderName()));
                 return false;
             }
-            dataOperator.insertAll(List.of(
-                FriendshipData.create(receiverUuid, senderUuid, request.getSenderName(), now),
-                FriendshipData.create(senderUuid, receiverUuid, receiver.getName(), now)));
         }
 
+        try {
+            if (!forward) {
+                dataOperator.insertAll(List.of(
+                    FriendshipData.create(receiverUuid, senderUuid, request.getSenderName(), now),
+                    FriendshipData.create(senderUuid, receiverUuid, receiver.getName(), now)));
+            }
+        } finally {
+            // A commit can succeed even when its acknowledgement fails.
+            evictFriendLists(receiverUuid, senderUuid);
+        }
         requests.remove(request);
-        friendCache.remove(receiverUuid);
-        friendCache.remove(senderUuid);
 
         // Notify both players
         messages.send(receiver, ConfigTextDefaults.FRIEND_ADDED_MESSAGE.player(
@@ -326,8 +331,7 @@ public class FriendService {
     }
 
     private void evictPairCaches(UUID playerUuid, UUID friendUuid) {
-        friendCache.remove(playerUuid);
-        friendCache.remove(friendUuid);
+        evictFriendLists(playerUuid, friendUuid);
         blacklistCache.remove(playerUuid);
         blacklistCache.remove(friendUuid);
     }
@@ -734,18 +738,23 @@ public class FriendService {
     
     private void removeFriendByUuid(UUID playerUuid, UUID friendUuid) {
         // Delete all copies of both directions, including legacy duplicates.
-        dataOperator.transaction(() -> {
-            dataOperator.query()
-                .where("player_uuid").eq(playerUuid.toString())
-                .where("friend_uuid").eq(friendUuid.toString())
-                .delete();
-            dataOperator.query()
-                .where("player_uuid").eq(friendUuid.toString())
-                .where("friend_uuid").eq(playerUuid.toString())
-                .delete();
-        });
+        try {
+            dataOperator.transaction(() -> {
+                dataOperator.query()
+                    .where("player_uuid").eq(playerUuid.toString())
+                    .where("friend_uuid").eq(friendUuid.toString())
+                    .delete();
+                dataOperator.query()
+                    .where("player_uuid").eq(friendUuid.toString())
+                    .where("friend_uuid").eq(playerUuid.toString())
+                    .delete();
+            });
+        } finally {
+            evictFriendLists(playerUuid, friendUuid);
+        }
+    }
 
-        // Clear caches
+    private void evictFriendLists(UUID playerUuid, UUID friendUuid) {
         friendCache.remove(playerUuid);
         friendCache.remove(friendUuid);
     }

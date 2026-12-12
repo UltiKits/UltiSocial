@@ -350,6 +350,43 @@ class FriendServiceTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reloadsBothListsAfterUnconfirmedCommit(boolean removal) {
+        var forward = FriendshipData.create(playerUuid, friendUuid, "TestFriend", CLOCK.millis());
+        var reverse = FriendshipData.create(friendUuid, playerUuid, "TestPlayer", CLOCK.millis());
+        if (removal) {
+            when(friendQuery.list()).thenReturn(List.of(forward)).thenReturn(List.of(reverse));
+        } else {
+            assertThat(service.sendRequest(player, friend)).isTrue();
+            drain(player);
+            drain(friend);
+        }
+        assertThat(service.getFriendCount(playerUuid)).isEqualTo(removal ? 1 : 0);
+        assertThat(service.getFriendCount(friendUuid)).isEqualTo(removal ? 1 : 0);
+
+        doAnswer(call -> {
+            call.getArgument(0, Runnable.class).run();
+            // The database committed, but the caller lost the acknowledgement.
+            when(friendQuery.list()).thenReturn(removal ? List.of() : List.of(forward))
+                .thenReturn(removal ? List.of() : List.of(reverse));
+            throw new DataAccessException(ErrorCode.DATA_ENTITY_INVALID, "commit acknowledgement lost");
+        }).when(friendDataOperator).transaction(any(Runnable.class));
+
+        assertThatThrownBy(() -> {
+            if (removal) {
+                service.removeFriend(player, "TestFriend");
+            } else {
+                service.acceptRequest(friend, "TestPlayer");
+            }
+        }).isInstanceOf(DataAccessException.class);
+        assertThat(player.nextComponentMessage()).isNull();
+        assertThat(friend.nextComponentMessage()).isNull();
+        assertThat(service.getPendingRequests(friendUuid)).hasSize(removal ? 0 : 1);
+        assertThat(service.areFriends(playerUuid, friendUuid)).isEqualTo(!removal);
+        assertThat(service.areFriends(friendUuid, playerUuid)).isEqualTo(!removal);
+    }
+
     @Test
     void rollsBackSecondInsertAndRetries() {
         assertThat(service.sendRequest(player, friend)).isTrue();
