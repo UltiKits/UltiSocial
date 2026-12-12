@@ -264,13 +264,14 @@ public class FriendJoinListener implements Listener {
 当安装 UltiMail 模块时，好友请求可以通过游戏内邮件通知：
 
 ```java
-// GameMailService 接口由 UltiMail 实现
-// 使用 @Service(priority = 100) 优先级覆盖默认的 NoOp 实现
 GameMailService mailService = UltiTools.getInstance()
-    .getContext()
-    .getHighestPriorityBean(GameMailService.class);
+    .getPluginManager().getPluginList().stream()
+    .filter(module -> "UltiMail".equals(module.getPluginName()))
+    .findFirst()
+    .map(module -> module.getContext().getHighestPriorityBean(GameMailService.class))
+    .orElse(null);
 
-if (mailService.isAvailable()) {
+if (mailService != null && mailService.isAvailable()) {
     mailService.sendMail(receiverUuid, "系统", "好友请求", 
         senderName + " 想和你成为好友！", null);
 }
@@ -278,14 +279,14 @@ if (mailService.isAvailable()) {
 
 ### TeleportService 传送服务
 
-好友传送功能使用框架提供的 `TeleportService`：
+好友传送功能使用框架提供的 `TeleportService`。
+`teleport` 在调用线程上同步执行。好友传送的冷却由调用方处理，UltiSocial 的好友命令和菜单都会在调用前检查冷却。
 
 ```java
 TeleportService teleportService = UltiTools.getInstance()
-    .getContext()
+    .getDependenceManagers().getContext()
     .getBean(TeleportService.class);
 
-// 异步传送，带冷却检查
 teleportService.teleport(player, targetPlayer.getLocation());
 ```
 
