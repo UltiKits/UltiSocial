@@ -192,50 +192,69 @@ UltiSocial 支持多种数据存储方式（由 UltiTools-API 统一管理）：
 
 ### 获取 FriendService
 
+UltiSocial 加载后，从它自己的容器获取 `FriendService`。
+
 ```java
 import com.ultikits.ultitools.UltiTools;
 import com.ultikits.plugins.social.service.FriendService;
 
-// 从容器获取服务
 FriendService friendService = UltiTools.getInstance()
-    .getContext()
-    .getBean(FriendService.class);
+    .getPluginManager().getPluginList().stream()
+    .filter(module -> "UltiSocial".equals(module.getPluginName()))
+    .findFirst()
+    .orElseThrow(() -> new IllegalStateException("UltiSocial is not loaded"))
+    .getContext().getBean(FriendService.class);
 ```
 
 ### 主要 API 方法
 
+调用 `sendRequest(sender, receiver)` 发送好友请求。接收方可用发送者的玩家名调用
+`acceptRequest(receiver, senderName)` 接受待处理请求，或用 `denyRequest(receiver, senderName)` 拒绝。接受请求会为双方建立好友关系。
+
 ```java
-// 好友关系管理
+// Friendships
 boolean areFriends(UUID player1, UUID player2);
-List<FriendData> getFriends(UUID playerUuid);
-void addFriend(UUID playerUuid, UUID friendUuid, String friendName);
-void removeFriend(UUID playerUuid, UUID friendUuid);
+List<FriendshipData> getFriends(UUID playerUuid);
+boolean removeFriend(Player player, String friendName);
 
-// 好友请求
-boolean sendRequest(UUID senderUuid, String senderName, UUID receiverUuid);
-void acceptRequest(UUID senderUuid, UUID receiverUuid);
-void denyRequest(UUID senderUuid, UUID receiverUuid);
-List<FriendRequestData> getPendingRequests(UUID playerUuid);
+// Friend requests
+boolean sendRequest(Player sender, Player receiver);
+boolean acceptRequest(Player receiver, String senderName);
+boolean denyRequest(Player receiver, String senderName);
+List<FriendRequest> getPendingRequests(UUID playerUuid);
 
-// 黑名单功能
-boolean addToBlacklist(UUID playerUuid, UUID blockedUuid, String blockedName, String reason);
-boolean removeFromBlacklist(UUID playerUuid, UUID blockedUuid);
-boolean isBlocked(UUID player1, UUID player2); // 双向检查
-boolean isBlockedBy(UUID playerUuid, UUID blockerUuid); // 单向检查
+// Blacklist
+boolean addToBlacklist(UUID blockerUuid, UUID blockedUuid, String blockedName, String reason);
+boolean removeFromBlacklist(UUID blockerUuid, UUID blockedUuid);
+boolean isBlocked(UUID player1, UUID player2); // Checks both directions
+boolean isBlockedBy(UUID blockerUuid, UUID blockedUuid); // Checks whether the first player blocked the second
 List<BlacklistData> getBlacklist(UUID playerUuid);
 ```
 
 ### 事件监听示例
 
+用上面取得的服务创建 `FriendJoinListener`，再通过 Bukkit 的 `registerEvents` 注册监听器。
+
 ```java
-@EventListener
-public void onPlayerJoin(PlayerJoinEvent event) {
-    FriendService friendService = UltiTools.getInstance()
-        .getContext()
-        .getBean(FriendService.class);
-    
-    List<FriendData> friends = friendService.getFriends(event.getPlayer().getUniqueId());
-    // 处理好友逻辑...
+import com.ultikits.plugins.social.entity.FriendshipData;
+import com.ultikits.plugins.social.service.FriendService;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import java.util.List;
+
+public class FriendJoinListener implements Listener {
+    private final FriendService friendService;
+
+    public FriendJoinListener(FriendService friendService) {
+        this.friendService = friendService;
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        List<FriendshipData> friends = friendService.getFriends(event.getPlayer().getUniqueId());
+        // Use the player's friend list here.
+    }
 }
 ```
 
