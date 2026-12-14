@@ -79,21 +79,19 @@ public class SocialMenus {
 
     private abstract class Menu<Row> {
         final Player viewer;
-        final Text title;
         final Material filler;
         List<Row> entries;
         int page;
 
-        Menu(Player viewer, Text title, Material filler, List<Row> entries) {
+        Menu(Player viewer, Material filler, List<Row> entries) {
             this.viewer = viewer;
-            this.title = title;
             this.filler = filler;
             this.entries = entries;
         }
 
         final Grid grid() {
             int pages = Math.max(1, Math.ceilDiv(entries.size(), PAGE_SIZE));
-            Grid.Builder grid = Grid.builder(title, 6);
+            Grid.Builder grid = Grid.builder(title(), 6);
             int offset = page * PAGE_SIZE;
             for (int index = offset; index < Math.min(offset + PAGE_SIZE, entries.size()); index++) {
                 addEntry(grid, index - offset, entries.get(index));
@@ -122,8 +120,11 @@ public class SocialMenus {
 
         final void refresh(GridSession session, List<Row> updated) {
             entries = updated;
+            page = Math.min(page, Math.max(0, Math.ceilDiv(entries.size(), PAGE_SIZE) - 1));
             session.update(grid());
         }
+
+        abstract Text title();
 
         abstract void addEntry(Grid.Builder grid, int slot, Row entry);
 
@@ -137,11 +138,12 @@ public class SocialMenus {
 
     private final class FriendList extends Menu<FriendshipData> {
         FriendList(Player viewer) {
-            this(viewer, friends.getFriends(viewer.getUniqueId()));
+            super(viewer, Material.GRAY_STAINED_GLASS_PANE, friends.getFriends(viewer.getUniqueId()));
         }
 
-        private FriendList(Player viewer, List<FriendshipData> entries) {
-            super(viewer, friendTitle(entries.size()), Material.GRAY_STAINED_GLASS_PANE, entries);
+        @Override
+        Text title() {
+            return friendTitle(entries.size());
         }
 
         @Override
@@ -193,20 +195,20 @@ public class SocialMenus {
             String name = entry.getFriendName();
             switch (click.kind()) {
                 case SHIFT_LEFT -> {
-                    friends.toggleFavorite(viewer.getUniqueId(), name);
+                    friends.toggleFavoriteByUuid(viewer.getUniqueId(), uuid);
                     friends.clearCache(viewer.getUniqueId());
                     refresh(click.session(), friends.getFriends(viewer.getUniqueId()));
                     messages.send(viewer, messages.key("social.favorite.updated"));
                 }
                 case LEFT -> teleport(click, uuid, name);
-                case RIGHT, SHIFT_RIGHT -> {
-                    boolean remove = click.kind() == ClickKind.SHIFT_RIGHT || Bukkit.getPlayer(uuid) == null;
+                case RIGHT -> {
                     click.session().close();
-                    if (remove) {
-                        friends.removeFriendIfPresent(viewer, uuid);
-                    } else {
-                        messages.send(viewer, messages.key("social.msg.use.command"), Arg.string("player", name));
-                    }
+                    String key = Bukkit.getPlayer(uuid) == null ? "social.friend.not.online" : "social.msg.use.command";
+                    messages.send(viewer, messages.key(key), Arg.string("player", name));
+                }
+                case SHIFT_RIGHT -> {
+                    click.session().close();
+                    friends.removeFriendIfPresent(viewer, uuid);
                 }
                 default -> { }
             }
@@ -240,25 +242,19 @@ public class SocialMenus {
                     return;
                 }
                 click.session().close();
-                if (teleportService != null) {
-                    teleportService.teleport(viewer, target.getLocation());
-                } else {
-                    viewer.teleport(target.getLocation());
-                }
-                friends.setTpCooldown(viewer.getUniqueId());
-                messages.send(viewer, messages.key("social.tp.success"), Arg.string("player", name));
+                friends.teleportToFriend(viewer, target, name, teleportService);
             });
         }
     }
 
     private final class BlockList extends Menu<BlacklistData> {
         BlockList(Player viewer) {
-            this(viewer, friends.getBlacklist(viewer.getUniqueId()));
+            super(viewer, Material.BLACK_STAINED_GLASS_PANE, friends.getBlacklist(viewer.getUniqueId()));
         }
 
-        private BlockList(Player viewer, List<BlacklistData> entries) {
-            super(viewer, message("social.gui.blocklist.title", Arg.number("count", entries.size())),
-                Material.BLACK_STAINED_GLASS_PANE, entries);
+        @Override
+        Text title() {
+            return message("social.gui.blocklist.title", Arg.number("count", entries.size()));
         }
 
         @Override
@@ -273,7 +269,7 @@ public class SocialMenus {
             }
             item.addLore(Text.plain("")).addLore(message("social.gui.click.unblock"))
                 .addLore(message("social.gui.unblock.hint"));
-            set(grid, slot, item.build(), click -> unblock(click, name));
+            set(grid, slot, item.build(), click -> unblock(click, uuid, name));
         }
 
         @Override
@@ -290,11 +286,11 @@ public class SocialMenus {
             }
         }
 
-        private void unblock(GridClick click, String name) {
+        private void unblock(GridClick click, UUID uuid, String name) {
             if (click.kind() != ClickKind.LEFT && click.kind() != ClickKind.SHIFT_LEFT) {
                 return;
             }
-            if (friends.removeFromBlacklist(viewer, name)) {
+            if (friends.removeFromBlacklist(viewer.getUniqueId(), uuid)) {
                 messages.send(viewer, messages.key("social.player.unblocked"), Arg.string("player", name));
                 friends.clearCache(viewer.getUniqueId());
                 refresh(click.session(), friends.getBlacklist(viewer.getUniqueId()));

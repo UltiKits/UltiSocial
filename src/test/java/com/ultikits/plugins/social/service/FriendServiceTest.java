@@ -358,7 +358,8 @@ class FriendServiceTest {
         var forward = FriendshipData.create(playerUuid, friendUuid, "TestFriend", CLOCK.millis());
         var reverse = FriendshipData.create(friendUuid, playerUuid, "TestPlayer", CLOCK.millis());
         if (removal) {
-            when(friendQuery.list()).thenReturn(List.of(forward)).thenReturn(List.of(reverse));
+            when(friendQuery.list()).thenReturn(List.of(forward)).thenReturn(List.of(reverse))
+                .thenReturn(List.of(forward)); // The removal command reloads the sender's list.
         } else {
             assertThat(service.sendRequest(player, friend)).isTrue();
             drain(player);
@@ -1129,6 +1130,13 @@ class FriendServiceTest {
     @Nested
     @DisplayName("Blacklist Operations")
     class BlacklistOperations {
+        @Test
+        void unblockRefusesSuccessWhenARowRemains() {
+            when(blacklistQuery.exists()).thenReturn(true);
+            when(blacklistQuery.delete()).thenReturn(1);
+            assertThat(service.removeFromBlacklist(playerUuid, friendUuid)).isFalse();
+            verify(blacklistQuery).delete();
+        }
 
         @Test
         @DisplayName("Should add player to blacklist")
@@ -1173,10 +1181,11 @@ class FriendServiceTest {
             when(blacklistQuery.list()).thenReturn(
                     new ArrayList<>(Collections.singletonList(blacklist)));
 
+            when(blacklistQuery.delete()).thenReturn(2);
             boolean result = service.removeFromBlacklist(player, "TestFriend");
 
             assertThat(result).isTrue();
-            verify(blacklistDataOperator).delById("blacklist-id");
+            verify(blacklistQuery).delete();
         }
 
         @Test
@@ -1278,7 +1287,6 @@ class FriendServiceTest {
         @Test
         @DisplayName("Should remove from blacklist by UUID")
         void removeFromBlacklistByUuid() {
-            when(blacklistQuery.exists()).thenReturn(true);
             when(blacklistQuery.delete()).thenReturn(1);
 
             boolean result = service.removeFromBlacklist(playerUuid, friendUuid);
@@ -1290,7 +1298,7 @@ class FriendServiceTest {
         @Test
         @DisplayName("Should return false when removing non-existent blacklist entry by UUID")
         void removeNonExistentByUuid() {
-            when(blacklistQuery.exists()).thenReturn(false);
+            when(blacklistQuery.delete()).thenReturn(0);
 
             boolean result = service.removeFromBlacklist(playerUuid, friendUuid);
 
@@ -1339,15 +1347,14 @@ class FriendServiceTest {
 
             service.removeFromBlacklist(player, "TestFriend");
 
-            // Cache cleared, next call hits DB
+            // Initial read, command lookup, then a fresh read after invalidation.
             service.getBlacklist(playerUuid);
-            verify(blacklistQuery, times(2)).list();
+            verify(blacklistQuery, times(3)).list();
         }
 
         @Test
         @DisplayName("Should clear blacklist cache after removing by UUID")
         void clearCacheAfterRemoveByUuid() {
-            when(blacklistQuery.exists()).thenReturn(true);
             when(blacklistQuery.delete()).thenReturn(1);
 
             // Pre-populate cache
@@ -1467,6 +1474,15 @@ class FriendServiceTest {
     @Nested
     @DisplayName("toggleFavorite")
     class ToggleFavorite {
+        @Test
+        void ambiguousNameDoesNotEditEitherFriend() {
+            var first = FriendshipData.create(playerUuid, friendUuid, "Shared", 1L);
+            var second = FriendshipData.create(playerUuid, UUID.randomUUID(), "SHARED", 2L);
+            when(friendQuery.list()).thenReturn(List.of(first, second));
+            service.toggleFavorite(playerUuid, "shared");
+            service.setNickname(playerUuid, "shared", "Buddy");
+            verify(friendDataOperator, never()).updateCounted(any());
+        }
 
         @Test
         @DisplayName("Should toggle favorite status")
