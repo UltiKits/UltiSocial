@@ -61,9 +61,11 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
   - ⭐ 金块 = 收藏的好友
 - **操作方式**:
   - 左键点击：传送到好友（在线时）
-  - 右键点击：发送私聊（在线时）/ 删除好友（离线时）
+  - 右键点击：查看私聊指引（好友在线时）或离线提示（好友离线时）
   - Shift+左键：收藏/取消收藏
-  - Shift+右键：删除好友
+  - Shift+右键：删除好友（无论好友是否在线）
+
+> 服主如果自定义了 `social.gui.click.remove.offline`，请将旧的删除提示改为“右键点击：查看是否可私聊”。
 
 ### 黑名单管理 (`/friend blocklist`)
 
@@ -264,28 +266,29 @@ public class FriendJoinListener implements Listener {
 当安装 UltiMail 模块时，好友请求可以通过游戏内邮件通知：
 
 ```java
-// GameMailService 接口由 UltiMail 实现
-// 使用 @Service(priority = 100) 优先级覆盖默认的 NoOp 实现
 GameMailService mailService = UltiTools.getInstance()
-    .getContext()
-    .getHighestPriorityBean(GameMailService.class);
+    .getPluginManager().getPluginList().stream()
+    .filter(module -> "UltiMail".equals(module.getPluginName()))
+    .findFirst()
+    .map(module -> module.getContext().getHighestPriorityBean(GameMailService.class))
+    .orElse(null);
 
-if (mailService.isAvailable()) {
-    mailService.sendMail(receiverUuid, "系统", "好友请求", 
-        senderName + " 想和你成为好友！", null);
+if (mailService != null && mailService.isAvailable()) {
+    mailService.sendMail(null, "系统", receiverName, "好友请求",
+        senderName + " 想和你成为好友！");
 }
 ```
 
 ### TeleportService 传送服务
 
-好友传送功能使用框架提供的 `TeleportService`：
+好友传送功能使用框架提供的 `TeleportService`。
+`teleport` 在调用线程上同步执行。好友传送的冷却由调用方处理，UltiSocial 的好友命令和菜单都会在调用前检查冷却。
 
 ```java
 TeleportService teleportService = UltiTools.getInstance()
-    .getContext()
+    .getDependenceManagers().getContext()
     .getBean(TeleportService.class);
 
-// 异步传送，带冷却检查
 teleportService.teleport(player, targetPlayer.getLocation());
 ```
 

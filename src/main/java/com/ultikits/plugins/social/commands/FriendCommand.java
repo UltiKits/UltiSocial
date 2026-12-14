@@ -161,15 +161,7 @@ public class FriendCommand extends BaseCommandExecutor {
             return;
         }
         
-        // Use TeleportService for teleportation
-        if (teleportService != null) {
-            teleportService.teleport(player, target.getLocation());
-        } else {
-            player.teleport(target.getLocation());
-        }
-        
-        friendService.setTpCooldown(player.getUniqueId());
-        messages.send(player, messages.key("social.tp.success"), Arg.string("player", friendName));
+        friendService.teleportToFriend(player, target, friendName, teleportService);
     }
     
     // ==================== Message Commands ====================
