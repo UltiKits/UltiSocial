@@ -266,26 +266,27 @@ public class FriendService {
         return true;
     }
     
-    /**
-     * Remove a friend.
-     */
-    public boolean removeFriend(Player player, String friendName) {
-        UUID playerUuid = player.getUniqueId();
-        List<FriendshipData> friends = getFriends(playerUuid);
-        
-        FriendshipData toRemove = null;
-        for (FriendshipData friend : friends) {
-            if (friend.getFriendName().equalsIgnoreCase(friendName)) {
-                toRemove = friend;
-                break;
-            }
+    private List<FriendshipData> matchingFriends(List<FriendshipData> friends, String name) {
+        return friends.stream().filter(friend -> friend.getFriendName().equalsIgnoreCase(name))
+            .limit(2).toList();
+    }
+
+    /** Resolve a command target, replying to the caller if the name is missing or ambiguous. */
+    public FriendshipData resolveFriend(Player player, String name, String missingKey) {
+        var matches = matchingFriends(reloadFriends(player.getUniqueId()), name);
+        if (matches.size() == 1) {
+            return matches.getFirst();
         }
-        
+        messages.send(player, messages.key(matches.isEmpty() ? missingKey : "social.name.ambiguous"),
+            Arg.string("player", name));
+        return null;
+    }
+
+    public boolean removeFriend(Player player, String friendName) {
+        FriendshipData toRemove = resolveFriend(player, friendName, "social.not.friend");
         if (toRemove == null) {
-            messages.send(player, messages.key("social.not.friend"), Arg.string("player", friendName));
             return false;
         }
-        
         removeStoredFriend(player, toRemove, friendName);
         return true;
     }
@@ -379,7 +380,10 @@ public class FriendService {
         if (friendCache.containsKey(playerUuid)) {
             return friendCache.get(playerUuid);
         }
+        return reloadFriends(playerUuid);
+    }
 
+    private List<FriendshipData> reloadFriends(UUID playerUuid) {
         List<FriendshipData> friends = storedFriends(playerUuid);
 
         // Sort by favorite, then by name
@@ -438,17 +442,23 @@ public class FriendService {
      * Toggle favorite status.
      */
     public void toggleFavorite(UUID playerUuid, String friendName) {
-        List<FriendshipData> friends = getFriends(playerUuid);
-        for (FriendshipData friend : friends) {
-            if (friend.getFriendName().equalsIgnoreCase(friendName)) {
-                friend.setFavorite(!friend.isFavorite());
-                writeFriend(friend);
-                friendCache.remove(playerUuid);
-                break;
-            }
+        var matches = matchingFriends(getFriends(playerUuid), friendName);
+        if (matches.size() == 1) {
+            toggleFavorite(playerUuid, matches.getFirst());
         }
     }
-    
+
+    public void toggleFavoriteByUuid(UUID playerUuid, UUID friendUuid) {
+        getFriends(playerUuid).stream().filter(friend -> friendUuid.toString().equals(friend.getFriendUuid()))
+            .findFirst().ifPresent(friend -> toggleFavorite(playerUuid, friend));
+    }
+
+    private void toggleFavorite(UUID playerUuid, FriendshipData friend) {
+        friend.setFavorite(!friend.isFavorite());
+        writeFriend(friend);
+        friendCache.remove(playerUuid);
+    }
+
     /**
      * Write one friend row. A write that fails is logged with its cause; a write that matched no
      * stored row (another server sharing the database, or an administrator, removed it after this
@@ -468,17 +478,15 @@ public class FriendService {
      * Set nickname for a friend.
      */
     public void setNickname(UUID playerUuid, String friendName, String nickname) {
-        List<FriendshipData> friends = getFriends(playerUuid);
-        for (FriendshipData friend : friends) {
-            if (friend.getFriendName().equalsIgnoreCase(friendName)) {
-                friend.setNickname(nickname);
-                writeFriend(friend);
-                friendCache.remove(playerUuid);
-                break;
-            }
+        var matches = matchingFriends(getFriends(playerUuid), friendName);
+        if (matches.size() == 1) {
+            FriendshipData friend = matches.getFirst();
+            friend.setNickname(nickname);
+            writeFriend(friend);
+            friendCache.remove(playerUuid);
         }
     }
-    
+
     /**
      * Check teleport cooldown.
      */
@@ -612,27 +620,24 @@ public class FriendService {
      * @return true if successfully unblocked
      */
     public boolean removeFromBlacklist(Player blocker, String blockedName) {
-        UUID blockerUuid = blocker.getUniqueId();
-        List<BlacklistData> blacklist = getBlacklist(blockerUuid);
-        
-        BlacklistData toRemove = null;
-        for (BlacklistData entry : blacklist) {
-            if (entry.getBlockedName().equalsIgnoreCase(blockedName)) {
-                toRemove = entry;
-                break;
-            }
-        }
-        
-        if (toRemove == null) {
-            return false;
-        }
-        
-        blacklistDataOperator.delById(toRemove.getId());
-        blacklistCache.remove(blockerUuid);
-        
-        return true;
+        return unblockByName(blocker.getUniqueId(), blockedName) == UnblockResult.REMOVED;
     }
-    
+
+    public enum UnblockResult { REMOVED, NOT_FOUND, AMBIGUOUS, FAILED }
+
+    public UnblockResult unblockByName(UUID blockerUuid, String blockedName) {
+        var matches = reloadBlacklist(blockerUuid).stream()
+            .filter(entry -> entry.getBlockedName().equalsIgnoreCase(blockedName)).limit(2).toList();
+        if (matches.isEmpty()) {
+            return UnblockResult.NOT_FOUND;
+        }
+        if (matches.size() > 1) {
+            return UnblockResult.AMBIGUOUS;
+        }
+        UUID blockedUuid = UUID.fromString(matches.getFirst().getBlockedUuid());
+        return removeFromBlacklist(blockerUuid, blockedUuid) ? UnblockResult.REMOVED : UnblockResult.FAILED;
+    }
+
     /**
      * Remove a player from blacklist by UUID.
      *
@@ -641,22 +646,13 @@ public class FriendService {
      * @return true if successfully unblocked
      */
     public boolean removeFromBlacklist(UUID blockerUuid, UUID blockedUuid) {
-        boolean exists = blacklistDataOperator.query()
-            .where("player_uuid").eq(blockerUuid.toString())
-            .where("blocked_uuid").eq(blockedUuid.toString())
-            .exists();
-
-        if (!exists) {
-            return false;
-        }
-
-        blacklistDataOperator.query()
+        int removed = blacklistDataOperator.query()
             .where("player_uuid").eq(blockerUuid.toString())
             .where("blocked_uuid").eq(blockedUuid.toString())
             .delete();
 
         blacklistCache.remove(blockerUuid);
-        return true;
+        return removed > 0 && !isCurrentlyBlockedBy(blockerUuid, blockedUuid);
     }
     
     /**
@@ -698,7 +694,10 @@ public class FriendService {
         if (blacklistCache.containsKey(playerUuid)) {
             return blacklistCache.get(playerUuid);
         }
+        return reloadBlacklist(playerUuid);
+    }
 
+    private List<BlacklistData> reloadBlacklist(UUID playerUuid) {
         List<BlacklistData> blacklist = blacklistDataOperator.query()
             .where("player_uuid").eq(playerUuid.toString())
             .list();

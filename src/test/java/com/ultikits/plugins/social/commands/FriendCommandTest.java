@@ -2,6 +2,7 @@ package com.ultikits.plugins.social.commands;
 
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.ultikits.plugins.social.UltiSocial;
+import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -18,11 +19,13 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import org.bukkit.Material;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
@@ -69,6 +72,79 @@ class FriendCommandTest {
         for (var online : List.copyOf(server.getOnlinePlayers())) {
             ((PlayerMock) online).disconnect();
         }
+    }
+
+    @Test
+    void staleUnblockDoesNotClaimADeletion() {
+        var owner = player.getUniqueId();
+        var rows = module.getDataOperator(BlacklistData.class);
+        rows.insert(BlacklistData.create(owner, target.getUniqueId(), "Target", null, 1L));
+        friends.clearCache(owner);
+        rows.delById(friends.getBlacklist(owner).getFirst().getId());
+        run(player, "unblock Target");
+        reply(player, "social.not.in.blocklist", string("player", "Target"));
+        assertThat(friends.getBlacklist(owner)).isEmpty();
+    }
+
+    @Test
+    void unblockDeletesEveryDuplicateOnlyInTheRequestedDirection() {
+        var owner = player.getUniqueId();
+        var blocked = target.getUniqueId();
+        var rows = module.getDataOperator(BlacklistData.class);
+        rows.insert(BlacklistData.create(owner, blocked, "Target", null, 1L));
+        rows.insert(BlacklistData.create(owner, blocked, "Target", null, 2L));
+        rows.insert(BlacklistData.create(blocked, owner, "Tester", null, 3L));
+        friends.clearCache(owner);
+        assertThat(friends.getBlacklist(owner)).hasSize(1);
+        run(player, "unblock Target");
+        reply(player, "social.player.unblocked", string("player", "Target"));
+        assertThat(rows.query().where("player_uuid").eq(owner.toString()).list()).isEmpty();
+        assertThat(rows.query().where("player_uuid").eq(blocked.toString()).list()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void ambiguousUnblockLeavesBothPlayersBlocked(boolean warmCache) {
+        var owner = player.getUniqueId();
+        var rows = module.getDataOperator(BlacklistData.class);
+        rows.insert(BlacklistData.create(owner, UUID.randomUUID(), "Shared", null, 1L));
+        friends.clearCache(owner);
+        if (warmCache) {
+            assertThat(friends.getBlacklist(owner)).hasSize(1);
+        }
+        rows.insert(BlacklistData.create(owner, UUID.randomUUID(), "SHARED", null, 2L));
+        run(player, "unblock shared");
+        reply(player, "social.name.ambiguous", string("player", "shared"));
+        assertThat(friends.getBlacklist(owner)).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"remove shared,false", "tp shared,false", "msg shared hello,false",
+                "remove shared,true", "tp shared,true", "msg shared hello,true"})
+    void ambiguousFriendCommandRefusesToPickAPlayer(String input, boolean warmCache) {
+        var owner = player.getUniqueId();
+        var other = server.addPlayer("Other");
+        var start = player.getLocation();
+        target.teleport(start.clone().add(6, 0, 0));
+        other.teleport(start.clone().add(12, 0, 0));
+        drain(player);
+        drain(target);
+        drain(other);
+        var rows = module.getDataOperator(FriendshipData.class);
+        rows.insert(FriendshipData.create(owner, target.getUniqueId(), "Shared", 1L));
+        friends.clearCache(owner);
+        if (warmCache) {
+            assertThat(friends.getFriends(owner)).hasSize(1);
+        }
+        rows.insert(FriendshipData.create(owner, other.getUniqueId(), "SHARED", 2L));
+        run(player, input);
+        time.advanceTicks(2);
+        reply(player, "social.name.ambiguous", string("player", "shared"));
+        assertThat(friends.getFriends(owner)).hasSize(2);
+        assertThat(player.getLocation()).isEqualTo(start);
+        assertThat(friends.canTeleport(owner)).isTrue();
+        assertThat(target.nextComponentMessage()).isNull();
+        assertThat(other.nextComponentMessage()).isNull();
     }
 
     @Test

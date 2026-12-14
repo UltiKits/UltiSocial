@@ -15,7 +15,6 @@ import com.ultikits.ultitools.ui.GridSlot;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -54,13 +53,15 @@ class BlacklistUnblockFailureTest {
         assertThat(event.isCancelled()).isTrue();
         assertThat(session.isOpen()).isTrue();
         assertThat(session.current().item(GridSlot.ofIndex(0))).containsSame(entry);
-        assertThat(((UnblockFailure) friends).attempted).containsExactly("Blocked");
+        var failure = (UnblockFailure) friends;
+        assertThat(failure.attempted).containsExactly(failure.blocked);
         new MessageAssertions(messages).assertMessage(player, messages.key("social.unblock.failed"));
         assertThat(player.nextComponentMessage()).isNull();
     }
 
     private static final class UnblockFailure extends FriendService {
-        private final List<String> attempted = new java.util.ArrayList<>();
+        private final UUID blocked = UUID.randomUUID();
+        private final List<UUID> attempted = new java.util.ArrayList<>();
         private final SocialConfig config = new SocialConfig("unused.yml");
 
         @Override
@@ -70,12 +71,12 @@ class BlacklistUnblockFailureTest {
 
         @Override
         public List<BlacklistData> getBlacklist(UUID viewer) {
-            return List.of(BlacklistData.create(viewer, UUID.randomUUID(), "Blocked"));
+            return List.of(BlacklistData.create(viewer, blocked, "Blocked", null, 1L));
         }
 
         @Override
-        public boolean removeFromBlacklist(Player viewer, String name) {
-            attempted.add(name);
+        public boolean removeFromBlacklist(UUID viewer, UUID target) {
+            attempted.add(target);
             return false;
         }
     }
