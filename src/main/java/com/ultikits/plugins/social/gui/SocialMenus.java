@@ -79,21 +79,19 @@ public class SocialMenus {
 
     private abstract class Menu<Row> {
         final Player viewer;
-        final Text title;
         final Material filler;
         List<Row> entries;
         int page;
 
-        Menu(Player viewer, Text title, Material filler, List<Row> entries) {
+        Menu(Player viewer, Material filler, List<Row> entries) {
             this.viewer = viewer;
-            this.title = title;
             this.filler = filler;
             this.entries = entries;
         }
 
         final Grid grid() {
             int pages = Math.max(1, Math.ceilDiv(entries.size(), PAGE_SIZE));
-            Grid.Builder grid = Grid.builder(title, 6);
+            Grid.Builder grid = Grid.builder(title(), 6);
             int offset = page * PAGE_SIZE;
             for (int index = offset; index < Math.min(offset + PAGE_SIZE, entries.size()); index++) {
                 addEntry(grid, index - offset, entries.get(index));
@@ -125,6 +123,8 @@ public class SocialMenus {
             session.update(grid());
         }
 
+        abstract Text title();
+
         abstract void addEntry(Grid.Builder grid, int slot, Row entry);
 
         abstract void navigation(Grid.Builder grid, Text pageNumber);
@@ -137,11 +137,12 @@ public class SocialMenus {
 
     private final class FriendList extends Menu<FriendshipData> {
         FriendList(Player viewer) {
-            this(viewer, friends.getFriends(viewer.getUniqueId()));
+            super(viewer, Material.GRAY_STAINED_GLASS_PANE, friends.getFriends(viewer.getUniqueId()));
         }
 
-        private FriendList(Player viewer, List<FriendshipData> entries) {
-            super(viewer, friendTitle(entries.size()), Material.GRAY_STAINED_GLASS_PANE, entries);
+        @Override
+        Text title() {
+            return friendTitle(entries.size());
         }
 
         @Override
@@ -247,12 +248,12 @@ public class SocialMenus {
 
     private final class BlockList extends Menu<BlacklistData> {
         BlockList(Player viewer) {
-            this(viewer, friends.getBlacklist(viewer.getUniqueId()));
+            super(viewer, Material.BLACK_STAINED_GLASS_PANE, friends.getBlacklist(viewer.getUniqueId()));
         }
 
-        private BlockList(Player viewer, List<BlacklistData> entries) {
-            super(viewer, message("social.gui.blocklist.title", Arg.number("count", entries.size())),
-                Material.BLACK_STAINED_GLASS_PANE, entries);
+        @Override
+        Text title() {
+            return message("social.gui.blocklist.title", Arg.number("count", entries.size()));
         }
 
         @Override
