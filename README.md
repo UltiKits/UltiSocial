@@ -61,9 +61,11 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
   - ⭐ 金块 = 收藏的好友
 - **操作方式**:
   - 左键点击：传送到好友（在线时）
-  - 右键点击：发送私聊（在线时）/ 删除好友（离线时）
+  - 右键点击：查看私聊指引（好友在线时）或离线提示（好友离线时）
   - Shift+左键：收藏/取消收藏
-  - Shift+右键：删除好友
+  - Shift+右键：删除好友（无论好友是否在线）
+
+> 服主如果自定义了 `social.gui.click.remove.offline`，请将旧的删除提示改为“右键点击：查看是否可私聊”。
 
 ### 黑名单管理 (`/friend blocklist`)
 
@@ -272,8 +274,8 @@ GameMailService mailService = UltiTools.getInstance()
     .orElse(null);
 
 if (mailService != null && mailService.isAvailable()) {
-    mailService.sendMail(receiverUuid, "系统", "好友请求", 
-        senderName + " 想和你成为好友！", null);
+    mailService.sendMail(null, "系统", receiverName, "好友请求",
+        senderName + " 想和你成为好友！");
 }
 ```
 
