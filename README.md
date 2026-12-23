@@ -1,6 +1,6 @@
 # UltiSocial - Minecraft 好友系统插件
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.1.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.8.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 
 UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统插件，提供完整的好友管理、私聊、传送和黑名单功能。
 
@@ -27,7 +27,7 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 
 ## 📦 安装
 
-1. 安装 UltiTools-API 7.1.0 或更高版本。本模块声明 `api-version: 710`，更早的框架会拒绝加载它
+1. 安装 UltiTools-API 7.8.0 或更高版本（UltiTools-API 7.8.0 or later）。本模块声明 `api-version: 780`，更早的框架会拒绝加载它
 2. 将 `UltiSocial.jar` 放入 `plugins/UltiTools/plugins/` 目录
 3. 重启服务器以加载模块（`/ul reload` 只重新读取配置，不会加载新的模块 jar）
 
@@ -205,7 +205,7 @@ FriendService friendService = UltiTools.getInstance()
     .filter(module -> "UltiSocial".equals(module.getPluginName()))
     .findFirst()
     .orElseThrow(() -> new IllegalStateException("UltiSocial is not loaded"))
-    .getContext().getBean(FriendService.class);
+    .getBeanRegistry().getBean(FriendService.class);
 ```
 
 ### 主要 API 方法
@@ -270,7 +270,7 @@ GameMailService mailService = UltiTools.getInstance()
     .getPluginManager().getPluginList().stream()
     .filter(module -> "UltiMail".equals(module.getPluginName()))
     .findFirst()
-    .map(module -> module.getContext().getHighestPriorityBean(GameMailService.class))
+    .flatMap(module -> module.getBeanRegistry().getOrderedBeansOfType(GameMailService.class).stream().findFirst())
     .orElse(null);
 
 if (mailService != null && mailService.isAvailable()) {
@@ -315,9 +315,13 @@ After changing a friendship or block on another server, close and reopen the fri
 
 ## 📊 变更日志
 
+### 未发布
+
+- 需要 UltiTools-API 7.8.0 或更高版本（`api-version: 780`）
+
 ### v3.0.0 (2026-12-07)
 
-- 需要 UltiTools-API 7.1.0 或更高版本（`api-version: 710`）
+- 基于 UltiTools-API 7.1.0（`api-version: 710`）
 
 ### v1.0.0 (2026-02-15)
 

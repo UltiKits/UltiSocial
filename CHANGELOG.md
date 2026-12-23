@@ -5,6 +5,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- UltiSocial now requires UltiTools-API 7.8.0 or later (`api-version: 780`). Older frameworks refuse to load
+  it, so update UltiTools before replacing the module JAR.
+- The developer examples in the README use `getBeanRegistry()` instead of the deprecated `getContext()`.
+- UltiSocial 现在需要 UltiTools-API 7.8.0 或更高版本（`api-version: 780`）。更早的框架会拒绝加载它，请先升级
+  UltiTools，再替换模块 JAR。
+- README 的开发者示例改用 `getBeanRegistry()`，不再使用已弃用的 `getContext()`。
+
 ## [3.0.0] - 2026-12-07
 
 ### Changed
