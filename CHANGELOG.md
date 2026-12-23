@@ -5,23 +5,75 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.0] - 2026-12-24
 
 ### Changed
 
 - UltiSocial now requires UltiTools-API 7.8.0 or later (`api-version: 780`). Older frameworks refuse to load
   it, so update UltiTools before replacing the module JAR.
-- If SQLite or MySQL cannot check a stored block or friendship, accepting a request, teleporting from the
-  friend menu or unblocking a player now stops with an error in the console. A failed check used to count
-  as "no record", so a block could be missed.
-- The developer examples in the README use `getBeanRegistry()` instead of the deprecated `getContext()`.
-- The README's storage tables now match the stored data. Pending friend requests are kept in memory only.
 - UltiSocial 现在需要 UltiTools-API 7.8.0 或更高版本（`api-version: 780`）。更早的框架会拒绝加载它，请先升级
   UltiTools，再替换模块 JAR。
-- SQLite 或 MySQL 无法查询拉黑或好友记录时，接受请求、从好友菜单传送、解除拉黑会中止，并在控制台报错。以前查询失败
-  会当作「没有记录」，可能漏掉拉黑关系。
+- In the friend list, right-clicking an offline friend no longer removes them; it only says that they are offline.
+  Shift+right-click removes a friend, online or offline. If you customized `social.gui.click.remove.offline`, change
+  its text, because it still tells players that a right-click removes the friend.
+- 在好友列表中右键点击离线好友不再删除好友，只提示对方不在线。删除好友统一使用 Shift+右键，不论对方是否在线。如果您自定义过
+  `social.gui.click.remove.offline`，请修改文案，否则界面仍会告诉玩家右键可以删除好友。
+- Blocking a player now cancels the pending friend requests between the two, and a request can no longer be accepted
+  while either has blocked the other. 3.0.0 did not check blocks when a request was accepted. If the database cannot
+  answer the check, accepting stops with an error in the console.
+- 拉黑玩家现在会取消双方之间待处理的好友请求；任何一方拉黑了对方时，请求都不能再被接受。3.0.0 接受请求时不检查拉黑关系。
+  数据库无法完成这项检查时，接受请求会中止，并在控制台报错。
+- If SQLite or MySQL cannot check a stored block or friendship, teleporting from the friend menu or unblocking a player
+  now stops with an error in the console. A failed check used to count as "no record", so a block could be missed.
+- SQLite 或 MySQL 无法查询拉黑或好友记录时，从好友菜单传送、解除拉黑会中止，并在控制台报错。以前查询失败会当作「没有记录」，
+  可能漏掉拉黑关系。
+- When two friends or two blocked players share a stored name, `/friend remove`, `tp`, `msg` and `unblock` now change
+  nothing and say that the name matches several players. 3.0.0 used the first match. Use the menus to pick the right
+  one. The text can be customized as `social.name.ambiguous`.
+- 两名好友或两名被拉黑的玩家保存的名字相同时，`/friend remove`、`tp`、`msg` 和 `unblock` 不再执行任何操作，并提示有多名玩家
+  匹配。3.0.0 会对第一个匹配的玩家操作。请在菜单中选择正确的玩家。文案可通过 `social.name.ambiguous` 自定义。
+- With SQLite storage, UltiTools-API 7.8.0 no longer syncs every commit to disk by default. A power loss or operating
+  system crash can lose the last few friend or block changes; a server process crash does not. To sync every commit, set
+  `sqlite.synchronous` to `FULL` in UltiTools' `config.yml` and restart.
+- 使用 SQLite 存储时，UltiTools-API 7.8.0 默认不再对每次提交都强制落盘。断电或操作系统崩溃可能丢失最后几次好友或拉黑变更，
+  仅服务器进程崩溃则不会。如需每次提交都落盘，请在 UltiTools 的 `config.yml` 中将 `sqlite.synchronous` 设为 `FULL` 并重启。
+
+### Fixed
+
+- The friend limit now also applies to the player who sent the request. In 3.0.0 several accepted requests could take
+  them past it. The player accepting is told who is full (`social.sender.friends.full`) and can try again before the
+  request expires.
+- 好友上限现在也对发出请求的玩家生效。在 3.0.0 中，多个请求被接受后，发送方的好友数可能超过上限。接受方会看到是谁的好友已满
+  （`social.sender.friends.full`），并可在请求过期前重试。
+- Adding or removing a friend now changes both players' lists together or not at all. A failed write could leave only
+  one of them seeing the other as a friend. Such one-sided records from before are not repaired.
+- 添加或删除好友现在会同时更新双方的列表，要么都成功，要么都不变。以前写入失败可能导致只有一方仍把对方当作好友。
+  以前留下的单方记录不会自动修复。
+- An expired friend request no longer blocks a new one. Accepting a request can no longer fail with an internal error
+  while expired requests are being cleaned up.
+- 已过期的好友请求不再妨碍重新发送。清理过期请求时，接受请求也不再可能因内部错误而失败。
+- A friend teleport that another plugin cancels no longer reports success or starts the cooldown.
+- 好友传送被其他插件取消时，不再提示成功，也不再开始冷却。
+- Changing a favorite no longer undoes a newer nickname, and changing a nickname no longer undoes a newer favorite.
+- 修改收藏不再覆盖较新的备注，修改备注也不再覆盖较新的收藏。
+- Unblocking removes every stored copy of the block. In 3.0.0 `/friend unblock` and the block list could report success
+  while a duplicate record kept the player blocked.
+- 解除拉黑现在会删除该拉黑关系的所有重复记录。在 3.0.0 中，`/friend unblock` 和黑名单菜单可能提示成功，但重复记录仍使玩家
+  处于拉黑状态。
+- In the menus, clicking a head acts on that player even if another one shares the name. The block list title shows the
+  new count after unblocking, and a menu moves back a page when its last page becomes empty.
+- 在菜单中点击头颅时，即使有同名玩家，也只对所点的玩家操作。解除拉黑后，黑名单标题会显示新的数量；最后一页变空时，菜单会退回
+  上一页。
+
+### Documentation
+
+- The developer examples in the README use `getBeanRegistry()` instead of the deprecated `getContext()`.
+- The README's storage tables now match the stored data. Pending friend requests are kept in memory only.
+- The README's command and permission tables now show the permission the module really checks, `ultisocial.use`, which
+  only operators have by default. The permission itself has not changed.
 - README 的开发者示例改用 `getBeanRegistry()`，不再使用已弃用的 `getContext()`。
 - README 的数据表说明已与实际存储一致；待处理的好友请求只保存在内存中。
+- README 的命令表和权限表现在写的是模块实际检查的权限 `ultisocial.use`，默认只有 OP 拥有。权限本身没有变化。
 
 ## [3.0.0] - 2026-12-07
 
