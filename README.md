@@ -158,37 +158,36 @@ UltiSocial 支持多种数据存储方式（由 UltiTools-API 统一管理）：
 
 ### 数据表结构
 
-#### friends 表
-| 字段 | 类型 | 描述 |
-|------|------|------|
-| id | INT | 主键 |
-| player_uuid | VARCHAR | 玩家 UUID |
-| friend_uuid | VARCHAR | 好友 UUID |
-| friend_name | VARCHAR | 好友名称 |
-| favorite | BOOLEAN | 是否收藏 |
-| nickname | VARCHAR | 好友备注 |
-| created_time | BIGINT | 添加时间 |
+模块保存两张表。下表的类型是 Java 字段类型；在 SQLite 和 MySQL 中，这些列都使用框架默认的 `VARCHAR(255)`。`id` 由框架在插入时生成，是 UUID 字符串。
 
-#### friend_requests 表
+#### friendships 表
+
+一段好友关系存两行，双方各一行。
+
 | 字段 | 类型 | 描述 |
 |------|------|------|
-| id | INT | 主键 |
-| sender_uuid | VARCHAR | 发送者 UUID |
-| receiver_uuid | VARCHAR | 接收者 UUID |
-| sender_name | VARCHAR | 发送者名称 |
-| created_time | BIGINT | 发送时间 |
-| status | VARCHAR | 请求状态 |
+| id | String | 主键 |
+| player_uuid | String | 玩家 UUID |
+| friend_uuid | String | 好友 UUID |
+| friend_name | String | 好友名称 |
+| created_time | long | 添加时间（毫秒时间戳） |
+| nickname | String | 好友备注，可为空 |
+| favorite | boolean | 是否收藏 |
 
 #### blacklist 表
 
+一次拉黑存一行，只记录拉黑方向。
+
 | 字段 | 类型 | 描述 |
 |------|------|------|
-| id | INT | 主键 |
-| player_uuid | VARCHAR | 玩家 UUID |
-| blocked_uuid | VARCHAR | 被拉黑者 UUID |
-| blocked_name | VARCHAR | 被拉黑者名称 |
-| created_time | BIGINT | 拉黑时间 |
-| reason | VARCHAR | 拉黑原因 |
+| id | String | 主键 |
+| player_uuid | String | 拉黑者 UUID |
+| blocked_uuid | String | 被拉黑者 UUID |
+| blocked_name | String | 被拉黑者名称 |
+| created_time | long | 拉黑时间（毫秒时间戳） |
+| reason | String | 拉黑原因，可为空 |
+
+待处理的好友请求只保存在内存中，不写入数据库，服务器重启后会清空。
 
 ## 🔧 开发者 API
 
