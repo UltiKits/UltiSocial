@@ -314,7 +314,7 @@ After changing a friendship or block on another server, close and reopen the fri
 
 ## 📊 变更日志
 
-### 未发布
+### v4.0.0 (2026-12-24)
 
 - 需要 UltiTools-API 7.8.0 或更高版本（`api-version: 780`）
 
