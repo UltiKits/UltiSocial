@@ -5,6 +5,24 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- UltiSocial now requires UltiTools-API 7.8.0 or later (`api-version: 780`). Older frameworks refuse to load
+  it, so update UltiTools before replacing the module JAR.
+- If SQLite or MySQL cannot check a stored block or friendship, accepting a request, teleporting from the
+  friend menu or unblocking a player now stops with an error in the console. A failed check used to count
+  as "no record", so a block could be missed.
+- The developer examples in the README use `getBeanRegistry()` instead of the deprecated `getContext()`.
+- The README's storage tables now match the stored data. Pending friend requests are kept in memory only.
+- UltiSocial 现在需要 UltiTools-API 7.8.0 或更高版本（`api-version: 780`）。更早的框架会拒绝加载它，请先升级
+  UltiTools，再替换模块 JAR。
+- SQLite 或 MySQL 无法查询拉黑或好友记录时，接受请求、从好友菜单传送、解除拉黑会中止，并在控制台报错。以前查询失败
+  会当作「没有记录」，可能漏掉拉黑关系。
+- README 的开发者示例改用 `getBeanRegistry()`，不再使用已弃用的 `getContext()`。
+- README 的数据表说明已与实际存储一致；待处理的好友请求只保存在内存中。
+
 ## [3.0.0] - 2026-12-07
 
 ### Changed
