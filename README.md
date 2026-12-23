@@ -317,6 +317,9 @@ After changing a friendship or block on another server, close and reopen the fri
 ### v4.0.0 (2026-12-24)
 
 - 需要 UltiTools-API 7.8.0 或更高版本（`api-version: 780`）
+- 右键点击离线好友不再删除好友，删除统一使用 Shift+右键
+- 拉黑会取消双方待处理的请求，接受请求时会检查拉黑关系
+- 完整内容见 [CHANGELOG.md](CHANGELOG.md)
 
 ### v3.0.0 (2026-12-07)
 
