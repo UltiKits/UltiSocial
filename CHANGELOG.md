@@ -26,9 +26,11 @@ in this order:
 
 - `/friend block` no longer makes the server wait when the name is not in its player cache. The name is looked up in
   the background and the reply follows. If you leave the server before the lookup finishes, nobody is blocked. Online
-  and cached names are still blocked at once (UltiKits/UltiSocial#105).
+  and cached names are still blocked at once, now even if the cache entry has expired: a name that has passed to
+  another account still means its former owner until the new owner joins (UltiKits/UltiSocial#105).
 - 服务器的玩家缓存中没有某个名字时，`/friend block` 不再让服务器停下来等待查询。查询在后台进行，完成后再回复。如果您在查询
-  完成前离开服务器，则不会拉黑任何人。在线玩家和已缓存的名字仍会立即拉黑（UltiKits/UltiSocial#105）。
+  完成前离开服务器，则不会拉黑任何人。在线玩家和已缓存的名字仍会立即拉黑，现在缓存条目过期后也是如此：
+  名字转给别的账号后，在新主人进服之前仍指原主人（UltiKits/UltiSocial#105）。
 - In the friend list, the glass pane shown when you have no pending requests no longer closes the menu when clicked. If
   the last request expires or is answered while the menu is open, clicking the requests button turns it into a pane
   (UltiKits/UltiSocial#106).
