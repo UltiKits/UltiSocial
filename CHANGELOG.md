@@ -18,8 +18,13 @@ version, in this order:
 Players who changed their name before this update must join once more after it; only then are their stored names
 updated.
 
-需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 或 4.0.1 升级时，替换模块 JAR 并重启服务器即可。从 4.0.0 以前的版本
-升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+If several servers share one database, joining any of them updates the stored name. On the other servers,
+`/friend list`, tab completion and the menus can keep showing the old name until you rejoin, the renamed player joins
+that server, or you use `/friend msg`, `tp`, `remove` or `unblock` (`unblock` refreshes the blacklist, the others the
+friend list).
+
+需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 或 4.0.1 升级时，替换模块 JAR 并重启服务器即可。
+从 4.0.0 以前的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
 
 1. [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.2/CHANGELOG.md#200---2026-10-21)
 2. [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.2/CHANGELOG.md#300---2026-12-07)
@@ -27,15 +32,20 @@ updated.
 
 更新前就改过名的玩家，要在更新后再进服一次，存储的名字才会更新。
 
+多台服务器共用一个数据库时，改名的玩家进入其中任何一台，存储的名字就会更新。
+在其他服务器上，`/friend list`、Tab 补全和菜单可能仍显示旧名字，直到您重新进服、改名的玩家进入那台服务器，或您用过 `/friend msg`、`tp`、`remove`、`unblock` 之一（`unblock` 刷新黑名单，其余刷新好友列表）。
+
 ### Fixed
 
 - After a player changes their name and joins again, `/friend msg`, `tp`, `remove` and `unblock`, their tab completion
-  and both menus use the new name. Until now they only knew the name from the day the friendship or block was created.
+  and both menus use the new name, and the old name no longer refers to that player. Until now they only knew the name
+  from the day the friendship or block was created.
   Friend requests that are still pending follow the new name too. Blocking an online player by their former name now
   stores their current name (UltiKits/UltiSocial#108).
-- 玩家改名后再次进服时，`/friend msg`、`tp`、`remove`、`unblock` 及其 Tab 补全和两个菜单都改用新名字。此前它们只认
-  建立好友关系或拉黑当天的名字。仍在等待处理的好友请求也会跟着使用新名字。用旧名字拉黑
-  在线的改名玩家时，现在存入其当前名字（UltiKits/UltiSocial#108）。
+- 玩家改名后再次进服时，`/friend msg`、`tp`、`remove`、`unblock` 及其 Tab 补全和两个菜单都改用新名字，旧名字不再指向这位玩家。
+  此前它们只认建立好友关系或拉黑当天的名字。
+  仍在等待处理的好友请求也会跟着使用新名字。
+  用旧名字拉黑在线的改名玩家时，现在存入其当前名字（UltiKits/UltiSocial#108）。
 
 ## [4.0.1] - 2026-12-25
 
