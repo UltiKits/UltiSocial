@@ -229,7 +229,10 @@ public class FriendCommand extends BaseCommandExecutor {
             
             // Read before blocking: blocking removes the friendship (UltiKits/UltiSocial#17)
             boolean wereFriends = friendService.areFriends(player.getUniqueId(), offline.getUniqueId());
-            if (friendService.addToBlacklist(player.getUniqueId(), offline.getUniqueId(), targetName, null)) {
+            // A former name can still lead to a player who is online under a new one.
+            Player renamed = Bukkit.getPlayer(offline.getUniqueId());
+            String storedName = renamed == null ? targetName : renamed.getName();
+            if (friendService.addToBlacklist(player.getUniqueId(), offline.getUniqueId(), storedName, null)) {
                 messages.send(player, messages.key("social.player.blocked"), Arg.string("player", targetName));
                 if (wereFriends) {
                     messages.send(player, messages.key("social.auto.unfriend"));

@@ -328,9 +328,9 @@ After changing a friendship or block on another server, close and reopen the fri
 
 排队的好友传送执行时会重查数据库中的好友关系和双向黑名单。两台 Paper 共用一个 MySQL 数据库时的时序尚未真机验证；不要依赖另一台服务器上的删除好友或拉黑操作取消已经排队的传送。跨服修改关系后，请关闭并重新打开好友列表，再发起新的传送。
 
-A renamed player keeps their old name in other players' friend lists and blacklists until they join this server again. Until then, commands accept only the old name.
+A renamed player keeps their old name in other players' friend lists and blacklists until they join this server again. Until then, commands accept only the old name. If several servers share one database, joining any of them updates the stored name. On the other servers, `/friend msg`, `tp`, `remove` and `unblock` then accept only the new name, but `/friend list`, tab completion and the menus can keep showing the old one until you rejoin or use one of those commands (`unblock` refreshes the blacklist, the others the friend list).
 
-玩家改名后，再次进入本服务器之前，在其他玩家的好友列表和黑名单中仍显示旧名字，命令也只认旧名字。
+玩家改名后，再次进入本服务器之前，在其他玩家的好友列表和黑名单中仍显示旧名字，命令也只认旧名字。多台服务器共用一个数据库时，改名的玩家进入其中任何一台，存储的名字就会更新。此后在其他服务器上，`/friend msg`、`tp`、`remove`、`unblock` 只认新名字，但 `/friend list`、Tab 补全和菜单可能仍显示旧名字，直到您重新进服或用过其中一个命令（`unblock` 刷新黑名单，其余刷新好友列表）。
 
 ## 📊 变更日志
 

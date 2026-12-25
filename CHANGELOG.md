@@ -11,9 +11,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - After a player changes their name and joins again, `/friend msg`, `tp`, `remove` and `unblock`, their tab completion
   and both menus use the new name. Until now they only knew the name from the day the friendship or block was created.
-  Friend requests that are still pending follow the new name too (UltiKits/UltiSocial#108).
+  Friend requests that are still pending follow the new name too. Blocking an online player by their former name now
+  stores their current name (UltiKits/UltiSocial#108).
 - 玩家改名后再次进服时，`/friend msg`、`tp`、`remove`、`unblock` 及其 Tab 补全和两个菜单都改用新名字。此前它们只认
-  建立好友关系或拉黑当天的名字。仍在等待处理的好友请求也会跟着使用新名字（UltiKits/UltiSocial#108）。
+  建立好友关系或拉黑当天的名字。仍在等待处理的好友请求也会跟着使用新名字。用旧名字拉黑
+  在线的改名玩家时，现在存入其当前名字（UltiKits/UltiSocial#108）。
 
 ## [4.0.1] - 2026-12-25
 

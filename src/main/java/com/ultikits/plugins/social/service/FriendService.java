@@ -26,6 +26,7 @@ import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Service for friend system operations.
@@ -589,7 +590,11 @@ public class FriendService {
             } finally {
                 // Lists are loaded on the server thread, so dropping them there cannot race with a
                 // load that still read the old name.
-                scheduler.global().run(() -> evictListsWithOldName(playerUuid.toString(), name));
+                try {
+                    scheduler.global().run(() -> evictListsWithOldName(playerUuid.toString(), name));
+                } catch (RejectedExecutionException ignored) {
+                    // The module was unloaded meanwhile, and its cached lists went with it.
+                }
             }
         });
     }

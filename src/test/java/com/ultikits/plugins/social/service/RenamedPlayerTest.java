@@ -13,6 +13,8 @@ import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.interfaces.DataOperator;
 import com.ultikits.ultitools.item.DataPatch;
+import com.ultikits.ultitools.scheduling.Scheduler;
+import com.ultikits.ultitools.scheduling.TaskContext;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
 import com.ultikits.ultitools.testkit.time.TestTime;
@@ -24,6 +26,7 @@ import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -42,16 +45,19 @@ import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
 import org.mockbukkit.mockbukkit.command.brigadier.PaperCommandsMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockito.AdditionalAnswers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.invocation.InvocationOnMock;
 
 import static com.ultikits.ultitools.text.Arg.string;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** A player who changed their name joins again (UltiKits/UltiSocial#108). */
 @UltiToolsTest(UltiSocial.class)
@@ -318,6 +324,31 @@ class RenamedPlayerTest {
         owner.performCommand("friend remove Shared");
         assertThat(friendRows.getAll()).singleElement()
             .satisfies(row -> assertThat(row.getFriendUuid()).isEqualTo(renamed.toString()));
+    }
+
+    @Test
+    void unloadingDuringTheUpdateAddsNoFailureToTheLog() throws Exception {
+        befriend("OldName");
+        var background = mock(TaskContext.class);
+        var serverThread = mock(TaskContext.class);
+        var unloading = mock(Scheduler.class);
+        when(unloading.async()).thenReturn(background);
+        when(unloading.global()).thenReturn(serverThread);
+        when(serverThread.run(any())).thenThrow(new RejectedExecutionException("unloaded"));
+        var field = FriendService.class.getDeclaredField("scheduler");
+        field.setAccessible(true);
+        var real = field.get(friends);
+        field.set(friends, unloading);
+        try {
+            friends.updateStoredNames(new PlayerMock(server, "NewName", renamed));
+            var update = ArgumentCaptor.forClass(Runnable.class);
+            verify(background).run(update.capture());
+            assertThatCode(update.getValue()::run).doesNotThrowAnyException();
+        } finally {
+            field.set(friends, real);
+        }
+        verify(serverThread).run(any());
+        assertThat(friendRows.getAll().getFirst().getFriendName()).isEqualTo("NewName");
     }
 
     private void befriend(String storedName) {

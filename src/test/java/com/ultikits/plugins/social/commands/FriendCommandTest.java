@@ -30,6 +30,7 @@ import java.util.concurrent.locks.LockSupport;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -259,6 +260,24 @@ class FriendCommandTest {
     }
 
     @Test
+    void blockingTheFormerNameOfAnOnlinePlayerStoresTheirCurrentName() throws Exception {
+        // The profile cache still leads from the former name to the player, who is online as Target.
+        var former = Mockito.mock(OfflinePlayer.class);
+        Mockito.when(former.getUniqueId()).thenReturn(target.getUniqueId());
+        Mockito.when(former.hasPlayedBefore()).thenReturn(true);
+        try (var names = new UncachedNames()) {
+            names.cached = former;
+            run(player, "block Former");
+        }
+        reply(player, "social.player.blocked", string("player", "Former"));
+        assertThat(player.nextComponentMessage()).isNull();
+        assertThat(friends.getBlacklist(player.getUniqueId())).singleElement()
+            .satisfies(row -> assertThat(row.getBlockedName()).isEqualTo("Target"));
+        run(player, "unblock Target");
+        reply(player, "social.player.unblocked", string("player", "Target"));
+    }
+
+    @Test
     void leavingDuringTheLookupBlocksNobody() throws Exception {
         target.disconnect();
         try (var lookups = new UncachedNames()) {
@@ -423,6 +442,7 @@ class FriendCommandTest {
         private final Semaphore gate = new Semaphore(100);
         private final Semaphore started = new Semaphore(0);
         private final Semaphore finished = new Semaphore(0);
+        private OfflinePlayer cached;
         private final Field field = Bukkit.class.getDeclaredField("server");
 
         private UncachedNames() throws ReflectiveOperationException {
@@ -430,7 +450,7 @@ class FriendCommandTest {
             field.set(null, Mockito.mock(ServerMock.class, call -> {
                 var method = call.getMethod();
                 if (method.getName().equals("getOfflinePlayerIfCached")) {
-                    return null;
+                    return cached;
                 }
                 boolean lookup = method.getName().equals("getOfflinePlayer") && call.getArgument(0) instanceof String;
                 if (lookup) {
