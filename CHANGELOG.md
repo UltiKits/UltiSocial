@@ -5,6 +5,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- After a player changes their name and joins again, `/friend msg`, `tp`, `remove` and `unblock`, their tab completion
+  and both menus use the new name. Until now they only knew the name from the day the friendship or block was created.
+  Friend requests that are still pending follow the new name too (UltiKits/UltiSocial#108).
+- 玩家改名后再次进服时，`/friend msg`、`tp`、`remove`、`unblock` 及其 Tab 补全和两个菜单都改用新名字。此前它们只认
+  建立好友关系或拉黑当天的名字。仍在等待处理的好友请求也会跟着使用新名字（UltiKits/UltiSocial#108）。
+
 ## [4.0.1] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later. To update from 4.0.0, replace the module JAR and restart the server. When
