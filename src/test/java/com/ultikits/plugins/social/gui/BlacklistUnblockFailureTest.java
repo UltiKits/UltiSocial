@@ -15,6 +15,7 @@ import com.ultikits.ultitools.ui.GridSlot;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -67,6 +68,11 @@ class BlacklistUnblockFailureTest {
         @Override
         public SocialConfig getConfig() {
             return config;
+        }
+
+        @Override
+        public void updateStoredNames(Player player) {
+            // This stand-in has no tables.
         }
 
         @Override

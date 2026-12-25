@@ -106,7 +106,10 @@ public class SocialListener implements Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        
+
+        // The player may have changed their name since they last joined.
+        friendService.updateStoredNames(player);
+
         if (!friendService.getConfig().isNotifyFriendOnline()) {
             return;
         }

@@ -13,6 +13,7 @@ import com.ultikits.ultitools.annotations.Scheduled;
 import com.ultikits.ultitools.annotations.Service;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.interfaces.DataOperator;
+import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.services.TeleportService;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
@@ -25,6 +26,7 @@ import java.time.Clock;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Service for friend system operations.
@@ -61,6 +63,9 @@ public class FriendService {
     
     @Autowired
     private Messages messages;
+
+    @Autowired
+    private Scheduler scheduler;
 
     /**
      * Initialize the service.
@@ -561,6 +566,60 @@ public class FriendService {
         return elapsed > config.getTpCooldown() * 1000L ? null : lastTp;
     }
     
+    /**
+     * Bring the names other players' friend lists, blacklists and pending requests hold for a joining
+     * player up to date (UltiKits/UltiSocial#108). Call on the server thread; the tables are read and
+     * written in the background. A failure is logged and the next join tries again.
+     */
+    public void updateStoredNames(Player player) {
+        UUID playerUuid = player.getUniqueId();
+        String name = player.getName();
+        for (List<FriendRequest> requests : pendingRequests.values()) {
+            for (FriendRequest request : requests) {
+                if (request.getSender().equals(playerUuid)) {
+                    request.setSenderName(name);
+                }
+            }
+        }
+        scheduler.async().run(() -> {
+            try {
+                writeStoredNames(playerUuid.toString(), name);
+            } catch (DataAccessException e) {
+                plugin.getLogger().warn(e, ConsoleText.render(messages, "social.log.name.update.failed",
+                    Arg.string("player", name)));
+            } finally {
+                // Lists are loaded on the server thread, so dropping them there cannot race with a
+                // load that still read the old name.
+                try {
+                    scheduler.global().run(() -> evictListsWithOldName(playerUuid.toString(), name));
+                } catch (RejectedExecutionException ignored) {
+                    // The module was unloaded meanwhile, and its cached lists went with it.
+                }
+            }
+        });
+    }
+
+    /** Write the name column alone, by row id: a row deleted meanwhile stays deleted, other edits stay. */
+    private void writeStoredNames(String playerUuid, String name) {
+        for (FriendshipData row : dataOperator.query().where("friend_uuid").eq(playerUuid).list()) {
+            if (!name.equals(row.getFriendName())) {
+                dataOperator.update("friend_name", name, row.getId());
+            }
+        }
+        for (BlacklistData row : blacklistDataOperator.query().where("blocked_uuid").eq(playerUuid).list()) {
+            if (!name.equals(row.getBlockedName())) {
+                blacklistDataOperator.update("blocked_name", name, row.getId());
+            }
+        }
+    }
+
+    private void evictListsWithOldName(String playerUuid, String name) {
+        friendCache.values().removeIf(friends -> friends.stream().anyMatch(row ->
+            playerUuid.equals(row.getFriendUuid()) && !name.equals(row.getFriendName())));
+        blacklistCache.values().removeIf(entries -> entries.stream().anyMatch(row ->
+            playerUuid.equals(row.getBlockedUuid()) && !name.equals(row.getBlockedName())));
+    }
+
     /**
      * Clear cache for player.
      */
