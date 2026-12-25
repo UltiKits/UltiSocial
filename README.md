@@ -101,8 +101,8 @@ tp_to_friend:
   # Cooldown in seconds (0-3600) / 冷却时间（秒，0-3600）
   cooldown: 30
 
-# The friend-list title and the messages below are written in the server's language at start-up
-# while they still hold built-in text; a value you edit is kept.
+# A title or message below that still matches the text shipped with 6.x is shown in the recipient's
+# language and is not written back to this file; a value you edit is kept.
 # 与 6.x 出厂文案相同的标题和消息按收件人语言显示，不回写配置；你改过的值会保留。
 gui_title: "&6好友列表 &7({COUNT}/{MAX})"
 messages:
@@ -123,8 +123,9 @@ messages:
 Enable `notifications.friend_world_change.enabled` in `config/social.yml`, then run
 `/ul reload UltiSocial`. Only friends already in the destination world are told when a player
 switches worlds; neither the arriving player nor friends in other worlds are told. Login and
-same-world teleports do not trigger this notice. The message follows the server language:
-`Your friend {PLAYER} entered your world ({WORLD})!` in English.
+same-world teleports do not trigger this notice. Each recipient sees the message in their own language
+when UltiTools uses `language: auto`, or in the fixed language you set. In English it reads
+`Your friend <player> entered your world (<world>)!`.
 
 The default is **disabled**, and the old removed `notifications.friend_join_world` key stays
 unused (including old `true` values). Its warning now points to the new opt-in setting; this
@@ -140,13 +141,28 @@ so correct it and restart the server.
 Blocks in either direction suppress the notice. A recipient who cannot see the arriving player
 also receives nothing. Explicitly deny `ultisocial.notify.world` to opt a player out of receiving
 **and announcing** world arrivals; unset or granted allows both. This is a permission-provider
-preference, not a new `/friend` subcommand or a module-owned preference database. To customise
-the message, use the custom-language-file mechanism below (`friend_world_changed`).
+preference, not a new `/friend` subcommand or a module-owned preference database.
+
+To customise the message, set `social.friend.world.changed` in
+`plugins/UltiTools/pluginConfig/UltiSocial/messages/en.yml` (English) or `messages/zh.yml` (Chinese) in
+the same folder, then run `/ul reload UltiSocial`. Use MiniMessage colours and keep the `<player>` and
+`<world>` placeholders:
+
+```yaml
+social.friend.world.changed: "<green>Your friend <player> entered your world (<world>)!"
+```
 
 在 `config/social.yml` 开启 `notifications.friend_world_change.enabled` 后重载模块即可。
 只有目标世界里已有的好友收到通知；登录、同世界传送不通知。旧的 `friend_join_world` 键仍无效。
 冷却按到达玩家跨世界计算，默认 30 秒，退出或卸载后重置。双向黑名单、隐藏玩家和显式拒绝
 `ultisocial.notify.world` 都会阻止通知；该权限拒绝同时关闭自己的接收和到达公告。
+UltiTools 使用 `language: auto` 时，通知按每位收件人的语言显示；设为固定语言时使用该语言。
+要自定义文案，请在 `plugins/UltiTools/pluginConfig/UltiSocial/messages/zh.yml`（中文）或同目录的 `en.yml`（英文）中设置
+`social.friend.world.changed`，再执行 `/ul reload UltiSocial`。颜色使用 MiniMessage 格式，保留 `<player>` 和 `<world>` 占位符：
+
+```yaml
+social.friend.world.changed: "<green>你的好友 <player> 进入了你所在的世界（<world>）！"
+```
 
 ## 🗄️ 数据存储
 

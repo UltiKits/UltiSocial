@@ -12,9 +12,11 @@ import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.abstracts.command.validation.validators.SenderTypeValidator;
 import com.ultikits.ultitools.annotations.command.*;
+import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.services.TeleportService;
 
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -46,6 +48,9 @@ public class FriendCommand extends BaseCommandExecutor {
 
     @Autowired
     private SocialMenus menus;
+
+    @Autowired
+    private Scheduler scheduler;
 
     public FriendCommand(FriendService friendService, TeleportService teleportService) {
         this.friendService = friendService;
@@ -194,11 +199,29 @@ public class FriendCommand extends BaseCommandExecutor {
     
     @CmdMapping(format = "block <player>")
     public void blockPlayer(@CmdSender Player player, @CmdParam("player") String targetName) {
+        OfflinePlayer cached = Bukkit.getPlayerExact(targetName);
+        if (cached == null) {
+            cached = Bukkit.getOfflinePlayerIfCached(targetName);
+        }
+        if (cached != null) {
+            block(player, targetName, cached);
+            return;
+        }
+        // An uncached name can wait for a network request. A player who leaves meanwhile blocks nobody.
+        scheduler.async().run(() -> {
+            @SuppressWarnings("deprecation")
+            OfflinePlayer found = Bukkit.getOfflinePlayer(targetName);
+            scheduler.entity(player).run(() -> {
+                if (player.isOnline()) {
+                    block(player, targetName, found);
+                }
+            });
+        });
+    }
+
+    private void block(Player player, String targetName, OfflinePlayer offline) {
         Player target = Bukkit.getPlayerExact(targetName);
         if (target == null) {
-            // Try offline player
-            @SuppressWarnings("deprecation")
-            org.bukkit.OfflinePlayer offline = Bukkit.getOfflinePlayer(targetName);
             if (!offline.hasPlayedBefore()) {
                 messages.send(player, messages.key("social.player.not.exist"), Arg.string("player", targetName));
                 return;

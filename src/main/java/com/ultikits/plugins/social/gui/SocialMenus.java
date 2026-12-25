@@ -181,14 +181,21 @@ public class SocialMenus {
         @Override
         void navigation(Grid.Builder grid, Text pageNumber) {
             int requests = friends.getPendingRequests(viewer.getUniqueId()).size();
-            ItemSpec button = requests == 0 ? icon(filler, Text.plain(" "))
-                : icon(Material.WRITABLE_BOOK, message("social.gui.requests", Arg.number("count", requests)),
-                    message("social.gui.click.view"));
-            set(grid, 47, button, click -> {
-                click.session().close();
-                scheduler.entity(viewer).runLater(Ticks.of(1), () -> viewer.performCommand("friend requests"));
-            });
+            if (requests > 0) {
+                set(grid, 47, icon(Material.WRITABLE_BOOK, message("social.gui.requests", Arg.number("count", requests)),
+                    message("social.gui.click.view")), this::requestsClicked);
+            }
             set(grid, 49, icon(Material.BOOK, pageNumber), null);
+        }
+
+        private void requestsClicked(GridClick click) {
+            // The last request can expire or be answered while the button is on screen.
+            if (friends.getPendingRequests(viewer.getUniqueId()).isEmpty()) {
+                click.session().update(grid());
+                return;
+            }
+            click.session().close();
+            scheduler.entity(viewer).runLater(Ticks.of(1), () -> viewer.performCommand("friend requests"));
         }
 
         private void friendClicked(GridClick click, FriendshipData entry, UUID uuid) {

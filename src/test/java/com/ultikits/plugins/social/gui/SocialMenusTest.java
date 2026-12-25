@@ -603,6 +603,40 @@ class SocialMenusTest {
     }
 
     @Test
+    void paneShownWithoutPendingRequestsHasNoClickAction() {
+        var session = menus.openFriends(viewer);
+        time.advanceTicks(1);
+        assertRequestsClickOnlyShowsThePane(session);
+
+        // A request that arrives later must not turn the pane still on screen into a button.
+        assertThat(friends.sendRequest(server.addPlayer("Requester"), viewer)).isTrue();
+        drain();
+        assertRequestsClickOnlyShowsThePane(session);
+    }
+
+    @Test
+    void requestsButtonBecomesAPaneWhenTheLastRequestIsGone() {
+        assertThat(friends.sendRequest(server.addPlayer("Requester"), viewer)).isTrue();
+        var session = menus.openFriends(viewer);
+        time.advanceTicks(1);
+        assertThat(viewer.getOpenInventory().getTopInventory().getItem(47).getType()).isEqualTo(Material.WRITABLE_BOOK);
+        assertThat(friends.denyRequest(viewer, "Requester")).isTrue();
+        drain();
+
+        assertRequestsClickOnlyShowsThePane(session);
+        assertRequestsClickOnlyShowsThePane(session);
+    }
+
+    private void assertRequestsClickOnlyShowsThePane(GridSession session) {
+        assertThat(click(47, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled()).isTrue();
+        time.advanceTicks(10);
+        assertThat(session.isOpen()).isTrue();
+        assertThat(viewer.nextComponentMessage()).isNull();
+        assertThat(viewer.getOpenInventory().getTopInventory().getItem(47).getType())
+            .isEqualTo(Material.GRAY_STAINED_GLASS_PANE);
+    }
+
+    @Test
     void friendIconKeepsShiftFavoriteRightHintAndShiftRightRemoval() {
         PlayerMock target = server.addPlayer("Target");
         assertThat(friends.sendRequest(viewer, target)).isTrue();

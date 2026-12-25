@@ -5,6 +5,26 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+
+- `/friend block` no longer makes the server wait when the name is not in its player cache. The name is looked up in
+  the background and the reply follows. If you leave the server before the lookup finishes, nobody is blocked. Online
+  and cached names are still blocked at once.
+- 服务器的玩家缓存中没有某个名字时，`/friend block` 不再让服务器停下来等待查询。查询在后台进行，完成后再回复。如果您在查询
+  完成前离开服务器，则不会拉黑任何人。在线玩家和已缓存的名字仍会立即拉黑。
+- In the friend list, the glass pane shown when you have no pending requests no longer closes the menu when clicked. If
+  the last request expires or is answered while the menu is open, clicking the requests button turns it into a pane.
+- 好友列表中，没有待处理请求时显示的玻璃板，点击后不再关闭菜单。如果最后一个请求在菜单打开期间过期或已处理，点击请求按钮会将其
+  变为玻璃板。
+
+### Documentation
+
+- The README names the current key and file for customizing the friend world notice, and says that the notice and the
+  stock texts in `config/social.yml` follow the recipient's language.
+- README 现在写明自定义好友进入世界通知所用的键和文件，并说明该通知和 `config/social.yml` 中的出厂文案按收件人的语言显示。
+
 ## [4.0.0] - 2026-12-24
 
 ### Changed
