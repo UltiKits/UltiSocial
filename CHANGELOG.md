@@ -5,25 +5,44 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.1] - 2026-12-25
+
+Requires UltiTools-API 7.8.0 or later. To update from 4.0.0, replace the module JAR and restart the server. When
+updating from a version before 4.0.0, first read each of these changelog sections that is newer than your version,
+in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.1/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.1/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.1/CHANGELOG.md#400---2026-12-24)
+
+需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 升级时，替换模块 JAR 并重启服务器即可。从 4.0.0 以前的版本升级时，
+请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.1/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.1/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.1/CHANGELOG.md#400---2026-12-24)
 
 ### Fixed
 
 - `/friend block` no longer makes the server wait when the name is not in its player cache. The name is looked up in
   the background and the reply follows. If you leave the server before the lookup finishes, nobody is blocked. Online
-  and cached names are still blocked at once.
+  and cached names are still blocked at once, now even if the cache entry has expired: a name that has passed to
+  another account still means its former owner until the new owner joins (UltiKits/UltiSocial#105).
 - 服务器的玩家缓存中没有某个名字时，`/friend block` 不再让服务器停下来等待查询。查询在后台进行，完成后再回复。如果您在查询
-  完成前离开服务器，则不会拉黑任何人。在线玩家和已缓存的名字仍会立即拉黑。
+  完成前离开服务器，则不会拉黑任何人。在线玩家和已缓存的名字仍会立即拉黑，现在缓存条目过期后也是如此：
+  名字转给别的账号后，在新主人进服之前仍指原主人（UltiKits/UltiSocial#105）。
 - In the friend list, the glass pane shown when you have no pending requests no longer closes the menu when clicked. If
-  the last request expires or is answered while the menu is open, clicking the requests button turns it into a pane.
+  the last request expires or is answered while the menu is open, clicking the requests button turns it into a pane
+  (UltiKits/UltiSocial#106).
 - 好友列表中，没有待处理请求时显示的玻璃板，点击后不再关闭菜单。如果最后一个请求在菜单打开期间过期或已处理，点击请求按钮会将其
-  变为玻璃板。
+  变为玻璃板（UltiKits/UltiSocial#106）。
 
 ### Documentation
 
 - The README names the current key and file for customizing the friend world notice, and says that the notice and the
-  stock texts in `config/social.yml` follow the recipient's language.
-- README 现在写明自定义好友进入世界通知所用的键和文件，并说明该通知和 `config/social.yml` 中的出厂文案按收件人的语言显示。
+  stock texts in `config/social.yml` follow the recipient's language (UltiKits/UltiSocial#107).
+- README 现在写明自定义好友进入世界通知所用的键和文件，并说明该通知和 `config/social.yml` 中的出厂文案按收件人的语言显示
+  （UltiKits/UltiSocial#107）。
 
 ## [4.0.0] - 2026-12-24
 

@@ -330,6 +330,12 @@ After changing a friendship or block on another server, close and reopen the fri
 
 ## 📊 变更日志
 
+### v4.0.1 (2026-12-25)
+
+- `/friend block` 查询没有缓存的名字时，不再让服务器停下来等待
+- 好友列表中，没有待处理请求时的玻璃板点击后不再关闭菜单
+- 完整内容见 [CHANGELOG.md](CHANGELOG.md)
+
 ### v4.0.0 (2026-12-24)
 
 - 需要 UltiTools-API 7.8.0 或更高版本（`api-version: 780`）
