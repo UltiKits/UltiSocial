@@ -14,12 +14,21 @@ import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +41,7 @@ import org.mockbukkit.mockbukkit.command.CommandSourceStackMock;
 import org.mockbukkit.mockbukkit.command.brigadier.PaperCommandsMock;
 import org.mockbukkit.mockbukkit.entity.OfflinePlayerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockito.Mockito;
 
 import static com.ultikits.ultitools.text.Arg.number;
 import static com.ultikits.ultitools.text.Arg.string;
@@ -229,7 +239,59 @@ class FriendCommandTest {
         run(player, "block Tester");
         reply(player, "social.cannot.block.self");
         run(player, "block NeverPlayed01");
-        reply(player, "social.player.not.exist", string("player", "NeverPlayed01"));
+        laterReply(player, "social.player.not.exist", string("player", "NeverPlayed01"));
+        assertThat(friends.getBlacklist(player.getUniqueId())).hasSize(1);
+    }
+
+    @Test
+    void blockLooksUpAnUncachedNameOffTheServerThread() throws Exception {
+        target.disconnect();
+        drain(player);
+        try (var lookups = new UncachedNames()) {
+            run(player, "block Target");
+            laterReply(player, "social.player.blocked", string("player", "Target"));
+            run(player, "block Target");
+            laterReply(player, "social.already.blocked", string("player", "Target"));
+            assertThat(lookups.onServerThread).containsExactly(false, false);
+        }
+        assertThat(friends.getBlacklist(player.getUniqueId())).singleElement()
+            .satisfies(row -> assertThat(row.getBlockedUuid()).isEqualTo(target.getUniqueId().toString()));
+    }
+
+    @Test
+    void leavingDuringTheLookupBlocksNobody() throws Exception {
+        target.disconnect();
+        try (var lookups = new UncachedNames()) {
+            lookups.gate.drainPermits();
+            run(player, "block Target");
+            tickUntil(lookups.started);
+            player.disconnect();
+            lookups.gate.release();
+            tickUntil(lookups.finished);
+            // The lookup thread hands its result over just after this signal; give it time to do so.
+            for (int i = 0; i < 50; i++) {
+                LockSupport.parkNanos(2_000_000);
+                time.advanceTicks(1);
+            }
+        }
+        assertThat(friends.getBlacklist(player.getUniqueId())).isEmpty();
+    }
+
+    @Test
+    void manyPlayersCanBlockACachedNameInTheSameTick() {
+        var blockers = new ArrayList<PlayerMock>();
+        for (int i = 0; i < 8; i++) {
+            var blocker = server.addPlayer("Blocker" + i);
+            blocker.setOp(true);
+            blockers.add(blocker);
+        }
+        target.disconnect();
+        blockers.forEach(FriendCommandTest::drain);
+        blockers.forEach(blocker -> run(blocker, "block Target"));
+        assertThat(blockers).allSatisfy(blocker -> {
+            reply(blocker, "social.player.blocked", string("player", "Target"));
+            assertThat(friends.isBlockedBy(blocker.getUniqueId(), target.getUniqueId())).isTrue();
+        });
     }
 
     @Test
@@ -327,9 +389,71 @@ class FriendCommandTest {
         new MessageAssertions(messages).assertMessage(who, messages.key(key), args);
     }
 
+    /** Waits for the reply of a command whose lookup leaves the server thread. */
+    private void laterReply(PlayerMock who, String key, Arg... args) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        Component message = who.nextComponentMessage();
+        while (message == null) {
+            assertThat(System.nanoTime()).as("no reply for %s", key).isLessThan(deadline);
+            LockSupport.parkNanos(1_000_000);
+            time.advanceTicks(1);
+            message = who.nextComponentMessage();
+        }
+        assertThat(message).isEqualTo(messages.render(Text.of(messages.key(key), args), who));
+    }
+
+    private void tickUntil(Semaphore signal) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!signal.tryAcquire()) {
+            assertThat(System.nanoTime()).isLessThan(deadline);
+            LockSupport.parkNanos(1_000_000);
+            time.advanceTicks(1);
+        }
+    }
+
     private static void drain(PlayerMock who) {
         while (who.nextComponentMessage() != null) {
             continue;
+        }
+    }
+
+    /** Makes every offline name miss Paper's profile cache and records which thread looks it up. */
+    private final class UncachedNames implements AutoCloseable {
+        private final List<Boolean> onServerThread = new CopyOnWriteArrayList<>();
+        private final Semaphore gate = new Semaphore(100);
+        private final Semaphore started = new Semaphore(0);
+        private final Semaphore finished = new Semaphore(0);
+        private final Field field = Bukkit.class.getDeclaredField("server");
+
+        private UncachedNames() throws ReflectiveOperationException {
+            field.setAccessible(true);
+            field.set(null, Mockito.mock(ServerMock.class, call -> {
+                var method = call.getMethod();
+                if (method.getName().equals("getOfflinePlayerIfCached")) {
+                    return null;
+                }
+                boolean lookup = method.getName().equals("getOfflinePlayer") && call.getArgument(0) instanceof String;
+                if (lookup) {
+                    onServerThread.add(server.isPrimaryThread());
+                    started.release();
+                    assertThat(gate.tryAcquire(10, TimeUnit.SECONDS)).isTrue();
+                }
+                try {
+                    method.setAccessible(true);
+                    return method.invoke(server, call.getArguments());
+                } catch (InvocationTargetException failure) {
+                    throw failure.getCause();
+                } finally {
+                    if (lookup) {
+                        finished.release();
+                    }
+                }
+            }));
+        }
+
+        @Override
+        public void close() throws IllegalAccessException {
+            field.set(null, server);
         }
     }
 }
