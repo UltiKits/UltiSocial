@@ -334,9 +334,10 @@ A renamed player keeps their old name in other players' friend lists and blackli
 
 ## 📊 变更日志
 
-### 未发布
+### v4.0.2 (2026-12-25)
 
-- 改名的玩家再次进服后，好友命令、补全和菜单都改用新名字
+- 改名的玩家再次进服后，好友命令、补全和菜单都改用新名字；更新前就改过名的玩家，更新后也要再进服一次
+- 完整内容见 [CHANGELOG.md](CHANGELOG.md)
 
 ### v4.0.1 (2026-12-25)
 

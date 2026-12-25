@@ -5,7 +5,27 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [4.0.2] - 2026-12-25
+
+Requires UltiTools-API 7.8.0 or later. To update from 4.0.0 or 4.0.1, replace the module JAR and restart the server.
+When updating from a version before 4.0.0, first read each of these changelog sections that is newer than your
+version, in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.2/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.2/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.2/CHANGELOG.md#400---2026-12-24)
+
+Players who changed their name before this update must join once more after it; only then are their stored names
+updated.
+
+需要 UltiTools-API 7.8.0 或更高版本。从 4.0.0 或 4.0.1 升级时，替换模块 JAR 并重启服务器即可。从 4.0.0 以前的版本
+升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.2/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.2/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.2/CHANGELOG.md#400---2026-12-24)
+
+更新前就改过名的玩家，要在更新后再进服一次，存储的名字才会更新。
 
 ### Fixed
 
