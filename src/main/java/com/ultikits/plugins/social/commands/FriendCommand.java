@@ -77,7 +77,7 @@ public class FriendCommand extends BaseCommandExecutor {
         
         messages.send(player, messages.key("social.list.header"), Arg.number("count", friends.size()));
         for (FriendshipData friend : friends) {
-            boolean online = Presence.find(player, UUID.fromString(friend.getFriendUuid())) != null;
+            boolean online = friendService.findOnlineFriend(player, UUID.fromString(friend.getFriendUuid())) != null;
             Text status = Text.of(messages.key(online ? "social.status.online" : "social.status.offline"));
             Text favorite = friend.isFavorite()
                 ? Text.of(messages.key("social.gui.favorite.star")) : Text.plain("");
@@ -146,7 +146,12 @@ public class FriendCommand extends BaseCommandExecutor {
             return;
         }
 
-        Player target = Presence.find(player, UUID.fromString(targetFriend.getFriendUuid()));
+        UUID friendUuid = UUID.fromString(targetFriend.getFriendUuid());
+        if (friendService.refuseIfBlocked(player, friendUuid, friendName)) {
+            return;
+        }
+
+        Player target = Presence.find(player, friendUuid);
         if (target == null) {
             messages.send(player, messages.key("social.friend.not.online"), Arg.string("player", friendName));
             return;
@@ -172,7 +177,12 @@ public class FriendCommand extends BaseCommandExecutor {
             return;
         }
 
-        Player target = Presence.find(sender, UUID.fromString(targetFriend.getFriendUuid()));
+        UUID friendUuid = UUID.fromString(targetFriend.getFriendUuid());
+        if (friendService.refuseIfBlocked(sender, friendUuid, friendName)) {
+            return;
+        }
+
+        Player target = Presence.find(sender, friendUuid);
         if (target == null) {
             messages.send(sender, messages.key("social.friend.not.online"), Arg.string("player", friendName));
             return;
@@ -240,7 +250,7 @@ public class FriendCommand extends BaseCommandExecutor {
                     messages.send(player, messages.key("social.auto.unfriend"));
                 }
             } else {
-                messages.send(player, messages.key("social.already.blocked"), Arg.string("player", targetName));
+                alreadyBlocked(player, targetName, offline.getUniqueId());
             }
             return;
         }
@@ -259,7 +269,15 @@ public class FriendCommand extends BaseCommandExecutor {
                 messages.send(player, messages.key("social.auto.unfriend"));
             }
         } else {
-            messages.send(player, messages.key("social.already.blocked"), Arg.string("player", targetName));
+            alreadyBlocked(player, targetName, target.getUniqueId());
+        }
+    }
+
+    /** The block stays as it is; a friendship still stored beside it ends. */
+    private void alreadyBlocked(Player player, String targetName, UUID targetUuid) {
+        messages.send(player, messages.key("social.already.blocked"), Arg.string("player", targetName));
+        if (friendService.removeFriendByUuid(player.getUniqueId(), targetUuid)) {
+            messages.send(player, messages.key("social.auto.unfriend"));
         }
     }
     
@@ -339,8 +357,9 @@ public class FriendCommand extends BaseCommandExecutor {
                 case "remove":
                 case "tp":
                 case "msg":
-                    // Friends list
-                    for (FriendshipData friend : friendService.getFriends(player.getUniqueId())) {
+                    // Friends list; only remove also works while there is a block
+                    for (FriendshipData friend : subCmd.equals("remove") ? friendService.getFriends(player.getUniqueId())
+                            : friendService.getUnblockedFriends(player.getUniqueId())) {
                         suggestions.add(friend.getFriendName());
                     }
                     break;

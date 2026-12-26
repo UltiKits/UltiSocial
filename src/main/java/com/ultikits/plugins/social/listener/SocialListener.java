@@ -127,7 +127,8 @@ public class SocialListener implements Listener {
             if (online.equals(player)) continue;
             
             if (Presence.isOnlineFor(online, player)
-                    && friendService.areFriends(online.getUniqueId(), player.getUniqueId())) {
+                    && friendService.areFriends(online.getUniqueId(), player.getUniqueId())
+                    && !friendService.isBlocked(online.getUniqueId(), player.getUniqueId())) {
                 notifyPlayer(online, ConfigTextDefaults.FRIEND_ONLINE_MESSAGE.player(messages,
                     friendService.getConfig().getFriendOnlineMessage(), player.getName()));
             }
@@ -154,7 +155,8 @@ public class SocialListener implements Listener {
             if (online.equals(player)) continue;
             
             if (Presence.isOnlineFor(online, player)
-                    && friendService.areFriends(online.getUniqueId(), player.getUniqueId())) {
+                    && friendService.areFriends(online.getUniqueId(), player.getUniqueId())
+                    && !friendService.isBlocked(online.getUniqueId(), player.getUniqueId())) {
                 notifyPlayer(online, ConfigTextDefaults.FRIEND_OFFLINE_MESSAGE.player(messages,
                     friendService.getConfig().getFriendOfflineMessage(), player.getName()));
             }
