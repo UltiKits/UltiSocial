@@ -5,6 +5,7 @@ import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendRequest;
 import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.util.ConsoleText;
+import com.ultikits.plugins.social.util.Presence;
 import com.ultikits.plugins.social.config.ConfigTextDefaults;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -27,6 +28,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.stream.Collectors;
 
 /**
  * Service for friend system operations.
@@ -58,6 +60,9 @@ public class FriendService {
     // Cache for blacklist - Map<PlayerUUID, List<BlacklistData>>
     private final Map<UUID, List<BlacklistData>> blacklistCache = new ConcurrentHashMap<>();
     
+    // Cache for completion only: who has blocked a player - Map<PlayerUUID, Set<BlockerUUID>>
+    private final Map<UUID, Set<String>> blockerCache = new ConcurrentHashMap<>();
+
     // Teleport cooldowns - Map<PlayerUUID, LastTeleportTime>
     private final Map<UUID, Long> tpCooldowns = new ConcurrentHashMap<>();
     
@@ -328,10 +333,7 @@ public class FriendService {
      */
     public boolean validateTeleportFriendship(Player player, UUID friendUuid, String friendName) {
         UUID playerUuid = player.getUniqueId();
-        if (isCurrentlyBlockedBy(playerUuid, friendUuid) || isCurrentlyBlockedBy(friendUuid, playerUuid)) {
-            evictPairCaches(playerUuid, friendUuid);
-            messages.send(player, ConfigTextDefaults.BLOCKED_MESSAGE.player(
-                messages, config.getBlockedMessage(), friendName));
+        if (refuseIfBlocked(player, friendUuid, friendName)) {
             return false;
         }
         if (!dataOperator.query()
@@ -345,18 +347,56 @@ public class FriendService {
         return true;
     }
 
+    /**
+     * The check before every action towards a friend. It reads both block directions from storage; if that
+     * fails, the exception ends the action. A block sends the configured reply and returns true.
+     */
+    public boolean refuseIfBlocked(Player player, UUID friendUuid, String friendName) {
+        if (!isCurrentlyBlocked(player.getUniqueId(), friendUuid)) {
+            return false;
+        }
+        messages.send(player, ConfigTextDefaults.BLOCKED_MESSAGE.player(
+            messages, config.getBlockedMessage(), friendName));
+        return true;
+    }
+
+    /**
+     * The friend as lists show them: {@code null}, that is offline, also while either player has blocked the
+     * other. Uses the cached blacklists, and only those of online players.
+     */
+    public Player findOnlineFriend(Player viewer, UUID friendUuid) {
+        Player friend = Presence.find(viewer, friendUuid);
+        return friend == null || isBlocked(viewer.getUniqueId(), friendUuid) ? null : friend;
+    }
+
+    /** The friends without a block in either direction, for completion. At most three reads, however many friends. */
+    public List<FriendshipData> getUnblockedFriends(UUID playerUuid) {
+        Set<String> blocked = new HashSet<>(blockerCache.computeIfAbsent(playerUuid, ignored ->
+            blacklistDataOperator.query().where("blocked_uuid").eq(playerUuid.toString()).list().stream()
+                .map(BlacklistData::getPlayerUuid).collect(Collectors.toSet())));
+        getBlacklist(playerUuid).forEach(row -> blocked.add(row.getBlockedUuid()));
+        return getFriends(playerUuid).stream().filter(friend -> !blocked.contains(friend.getFriendUuid())).toList();
+    }
+
     private void evictPairCaches(UUID playerUuid, UUID friendUuid) {
-        evictFriendLists(playerUuid, friendUuid);
-        blacklistCache.remove(playerUuid);
-        blacklistCache.remove(friendUuid);
+        clearCache(playerUuid);
+        clearCache(friendUuid);
     }
 
     private boolean isRequestBlocked(UUID first, UUID second) {
+        if (!isCurrentlyBlocked(first, second)) {
+            return false;
+        }
+        cancelRequests(first, second);
+        return true;
+    }
+
+    /** Reads both directions from storage; if there is a block, both players' cached lists are dropped. */
+    private boolean isCurrentlyBlocked(UUID first, UUID second) {
         if (!isCurrentlyBlockedBy(first, second) && !isCurrentlyBlockedBy(second, first)) {
             return false;
         }
         evictPairCaches(first, second);
-        cancelRequests(first, second);
         return true;
     }
 
@@ -626,6 +666,7 @@ public class FriendService {
     public void clearCache(UUID playerUuid) {
         friendCache.remove(playerUuid);
         blacklistCache.remove(playerUuid);
+        blockerCache.remove(playerUuid);
     }
     
     // ==================== Blacklist Methods ====================
@@ -668,6 +709,7 @@ public class FriendService {
         
         // Clear cache
         blacklistCache.remove(blockerUuid);
+        blockerCache.remove(blockedUuid);
         
         return true;
     }
@@ -712,6 +754,7 @@ public class FriendService {
             .delete();
 
         blacklistCache.remove(blockerUuid);
+        blockerCache.remove(blockedUuid);
         return removed > 0 && !isCurrentlyBlockedBy(blockerUuid, blockedUuid);
     }
     
@@ -844,15 +887,17 @@ public class FriendService {
         return getBlacklist(playerUuid).size();
     }
     
-    private void removeFriendByUuid(UUID playerUuid, UUID friendUuid) {
+    /** @return true if a friendship was stored in either direction */
+    public boolean removeFriendByUuid(UUID playerUuid, UUID friendUuid) {
         // Delete all copies of both directions, including legacy duplicates.
+        int[] removed = {0};
         try {
             dataOperator.transaction(() -> {
-                dataOperator.query()
+                removed[0] += dataOperator.query()
                     .where("player_uuid").eq(playerUuid.toString())
                     .where("friend_uuid").eq(friendUuid.toString())
                     .delete();
-                dataOperator.query()
+                removed[0] += dataOperator.query()
                     .where("player_uuid").eq(friendUuid.toString())
                     .where("friend_uuid").eq(playerUuid.toString())
                     .delete();
@@ -860,6 +905,7 @@ public class FriendService {
         } finally {
             evictFriendLists(playerUuid, friendUuid);
         }
+        return removed[0] > 0;
     }
 
     private void evictFriendLists(UUID playerUuid, UUID friendUuid) {

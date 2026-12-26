@@ -5,6 +5,50 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [4.0.4] - 2026-12-26
+
+Requires UltiTools-API 7.8.0 or later. To update from 4.0.3, replace the module JAR and restart the server.
+When updating from an earlier version, first read each of these changelog sections that is newer than your
+version, in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#400---2026-12-24)
+4. [4.0.2](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#402---2026-12-25)
+5. [4.0.3](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#403---2026-12-26)
+
+需要 UltiTools-API 7.8.0 或更高版本。从 4.0.3 升级时，替换模块 JAR 并重启服务器即可。
+从更早的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#400---2026-12-24)
+4. [4.0.2](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#402---2026-12-25)
+5. [4.0.3](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#403---2026-12-26)
+
+### Fixed
+
+- A friend you have blocked can no longer teleport to you or send you messages, and you cannot teleport to them or send
+  them messages either. It makes no difference which of the two friends blocked the other.
+  - `/friend tp`, `/friend msg` and left-clicks and right-clicks in the friend menu give the `messages.blocked` reply,
+    whether the friend is online or not.
+  - The friend stays in `/friend list` and in the friend menu and is shown as offline, without world and game mode.
+  - Neither of them gets the other's online and offline notices. Tab completion of `/friend tp` and `msg` leaves the
+    friend out.
+  - After unblocking, everything works between them again.
+- To end such a friendship, use `/friend remove`, Shift+right-click in the friend menu, or `/friend block` once more:
+  for a player who is already on your blacklist it now also ends a friendship that is still stored. No friendship is
+  removed by the update itself.
+- Nothing changes between friends without a block.
+- 拉黑的好友不能再传送过来或发消息，你也不能传送到对方那里或给对方发消息。两人中无论是谁拉黑了对方，效果都一样。
+  - `/friend tp`、`/friend msg` 以及好友菜单中的左键、右键点击，都回复 `messages.blocked` 这条提示，不论对方是否在线。
+  - 这位好友仍留在 `/friend list` 和好友菜单里，显示为离线，不显示世界和游戏模式。
+  - 双方都不会收到对方的上线、下线通知；`/friend tp`、`msg` 的 Tab 补全不列出这位好友。
+  - 解除拉黑后，两人之间一切恢复正常。
+- 想彻底解除这样的好友关系，可以用 `/friend remove`、在好友菜单中 Shift+右键点击，或再执行一次 `/friend block`：对方已在
+  黑名单中时，这个命令现在会一并解除仍然保存着的好友关系。更新本身不会删除任何好友关系。
+- 没有拉黑关系的好友之间，一切不变。
+
 ## [4.0.3] - 2026-12-26
 
 Requires UltiTools-API 7.8.0 or later. To update from 4.0.2, replace the module JAR and restart the server.

@@ -20,7 +20,7 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 - **游戏模式显示**: 在好友列表中显示在线好友的游戏模式
 
 ### 🚫 黑名单系统
-- **双向屏蔽**: 拉黑后双方都无法发送好友请求
+- **双向屏蔽**: 拉黑后双方都无法向对方发送好友请求、传送到对方或给对方发私聊
 - **自动解除**: 拉黑时自动解除已有的好友关系
 - **无上限**: 黑名单数量不限制
 - **独立管理**: 专属黑名单 GUI 界面
@@ -72,6 +72,12 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 其他插件对某位玩家隐藏了他的好友时，这位好友在他那里按离线显示和处理；这不只包括隐身插件，也包括用同一机制（`hidePlayer`）「隐藏其他玩家」的插件。如果玩家隐身进服时好友仍收到上线通知，请把负责隐藏的插件设置为在进服时隐藏，而不是进服之后。
 
 When another plugin hides a friend from a player, that friend is shown and treated as offline for that player; this covers not only vanish plugins but also plugins that hide other players with the same mechanism (`hidePlayer`). If friends still get the online notice of a player who joins hidden, set the plugin that hides them to do so while they join, not afterwards.
+
+### 有拉黑关系的好友 / Friends with a block
+
+拉黑的好友不能再传送过来或发消息，你也不能传送到对方那里或给对方发消息；两人中无论是谁拉黑了对方，效果都一样。这样的好友仍留在 `/friend list` 和好友菜单里，显示为离线，双方也不会收到对方的上线、下线通知。解除拉黑后恢复正常。想彻底解除好友关系，可以用 `/friend remove`，或再执行一次 `/friend block`。传送和私聊时的提示文字是 `config/social.yml` 中的 `messages.blocked`。
+
+A friend you have blocked can no longer teleport to you or send you messages, and you cannot teleport to them or send them messages either; it makes no difference which of the two blocked the other. Such a friend stays in `/friend list` and in the friend menu, shown as offline, and neither gets the other's online and offline notices. Everything works again after unblocking. To end the friendship, use `/friend remove`, or `/friend block` once more. The reply to teleports and messages is `messages.blocked` in `config/social.yml`.
 
 ### 黑名单管理 (`/friend blocklist`)
 
@@ -339,6 +345,12 @@ A renamed player keeps their old name in other players' friend lists and blackli
 玩家改名后，再次进入本服务器之前，在其他玩家的好友列表和黑名单中仍显示旧名字，命令也只认旧名字。多台服务器共用一个数据库时，改名的玩家进入其中任何一台，存储的名字就会更新。此后在其他服务器上，`/friend msg`、`tp`、`remove`、`unblock` 只认新名字，但 `/friend list`、Tab 补全和菜单可能仍显示旧名字，直到您重新进服或用过其中一个命令（`unblock` 刷新黑名单，其余刷新好友列表）。
 
 ## 📊 变更日志
+
+### v4.0.4 (2026-12-26)
+
+- 拉黑的好友不能再传送过来或发消息，反过来也一样；这样的好友仍在列表里，显示为离线，解除拉黑后恢复
+- 对已在黑名单中的玩家再执行一次 `/friend block`，会一并解除仍然保存着的好友关系
+- 完整内容见 [CHANGELOG.md](CHANGELOG.md)
 
 ### v4.0.3 (2026-12-26)
 

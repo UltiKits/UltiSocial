@@ -198,8 +198,9 @@ class RenamedPlayerTest {
         block("OldName");
         observeThread(friendTable, friendRows);
         observeThread(blockTable, blockRows);
-        // The friend list is cached, so the online notice reads nothing either.
+        // The friend list and the blacklist are cached, so the online notice reads nothing either.
         friends.getFriends(owner.getUniqueId());
+        friends.getBlacklist(owner.getUniqueId());
         usedServerThread.set(false);
 
         join("NewName");

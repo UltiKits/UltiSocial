@@ -152,7 +152,7 @@ public class SocialMenus {
         @Override
         void addEntry(Grid.Builder grid, int slot, FriendshipData entry) {
             UUID uuid = UUID.fromString(entry.getFriendUuid());
-            Player target = Presence.find(viewer, uuid);
+            Player target = friends.findOnlineFriend(viewer, uuid);
             boolean online = target != null;
             String nickname = entry.getNickname();
             Component name = Component.text(nickname == null ? entry.getFriendName() : nickname,
@@ -213,6 +213,9 @@ public class SocialMenus {
                 case LEFT -> teleport(click, uuid, name);
                 case RIGHT -> {
                     click.session().close();
+                    if (friends.refuseIfBlocked(viewer, uuid, name)) {
+                        return;
+                    }
                     String key = Presence.find(viewer, uuid) == null ? "social.friend.not.online" : "social.msg.use.command";
                     messages.send(viewer, messages.key(key), Arg.string("player", name));
                 }
@@ -225,6 +228,10 @@ public class SocialMenus {
         }
 
         private void teleport(GridClick click, UUID uuid, String name) {
+            if (friends.refuseIfBlocked(viewer, uuid, name)) {
+                click.session().close();
+                return;
+            }
             if (Presence.find(viewer, uuid) == null) {
                 messages.send(viewer, messages.key("social.friend.not.online"), Arg.string("player", name));
                 return;
