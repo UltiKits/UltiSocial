@@ -5,6 +5,52 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [4.0.3] - 2026-12-26
+
+Requires UltiTools-API 7.8.0 or later. To update from 4.0.2, replace the module JAR and restart the server.
+When updating from an earlier version, first read each of these changelog sections that is newer than your
+version, in this order:
+
+1. [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+4. [4.0.2](https://github.com/UltiKits/UltiSocial/blob/v4.0.3/CHANGELOG.md#402---2026-12-25)
+
+需要 UltiTools-API 7.8.0 或更高版本。从 4.0.2 升级时，替换模块 JAR 并重启服务器即可。
+从更早的版本升级时，请先按顺序阅读下列更新日志中比你当前版本新的各节：
+
+1. [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.3/CHANGELOG.md#200---2026-10-21)
+2. [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.3/CHANGELOG.md#300---2026-12-07)
+3. [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.3/CHANGELOG.md#400---2026-12-24)
+4. [4.0.2](https://github.com/UltiKits/UltiSocial/blob/v4.0.3/CHANGELOG.md#402---2026-12-25)
+
+### Fixed
+
+- When another plugin hides a friend from a player, that friend is now offline for that player throughout this module.
+  Until now only the world arrival notice took this into account.
+  - `/friend list` and the friend menu show them as offline, without world and game mode. Their head in both menus
+    is the one of an offline player.
+  - `/friend tp`, `msg` and `add` and the clicks in the friend menu answer that the player is not online.
+  - Tab completion of `/friend add` and `block` lists only players the sender can see. `/friend block` still works for
+    every player.
+  - The online and offline notices go only to friends who can see the player.
+
+  Nothing changes for players who can see the friend, or when no plugin hides anyone.
+- This applies to every plugin that hides players with the server's `hidePlayer` function: vanish plugins, and also
+  plugins that let players hide others, for example in a lobby. Friends hidden that way are shown offline until they are
+  shown again. If friends still get the online notice of a player who joins hidden, set the plugin that hides them to do
+  so while they join, not afterwards.
+- 其他插件对某位玩家隐藏了他的好友时，这位好友现在在本模块各处都按离线处理。此前只有进入世界通知会考虑这一点。
+  - `/friend list` 和好友菜单显示为离线，不显示世界和游戏模式；两个菜单里的头像都与离线玩家相同。
+  - `/friend tp`、`msg`、`add` 以及好友菜单中的点击，都回复对方不在线。
+  - `/friend add`、`block` 的 Tab 补全只列出自己看得见的玩家；`/friend block` 对所有玩家仍然可用。
+  - 上线、下线通知只发给看得见这位玩家的好友。
+
+  看得见这位好友的玩家，以及没有插件隐藏任何人时，一切不变。
+- 这适用于所有用服务器的 `hidePlayer` 功能隐藏玩家的插件：既包括隐身插件，也包括让玩家隐藏他人的插件（例如大厅里的
+  「隐藏其他玩家」）。这样隐藏的好友会显示离线，重新显示后恢复。如果玩家隐身进服时好友仍收到上线通知，请把负责隐藏的插件
+  设置为在进服时隐藏，而不是进服之后。
+
 ## [4.0.2] - 2026-12-25
 
 Requires UltiTools-API 7.8.0 or later. To update from 4.0.0 or 4.0.1, replace the module JAR and restart the server.

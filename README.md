@@ -53,12 +53,12 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 
 ### 好友列表 (`/friend`)
 
-- **54格界面**: 45个好友位 + 9个导航按钮
+- **54格界面**: 45个好友位（玩家头像） + 底部一行导航栏
 - **分页支持**: 自动分页，支持多页浏览
 - **颜色区分**:
-  - 🟢 绿色玻璃板 = 在线好友
-  - 🔴 红色玻璃板 = 离线好友
-  - ⭐ 金块 = 收藏的好友
+  - 绿色名字 = 在线好友
+  - 灰色名字 = 离线好友
+  - 名字前的黄色 ★ = 收藏的好友
 - **操作方式**:
   - 左键点击：传送到好友（在线时）
   - 右键点击：查看私聊指引（好友在线时）或离线提示（好友离线时）
@@ -66,6 +66,12 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
   - Shift+右键：删除好友（无论好友是否在线）
 
 > 服主如果自定义了 `social.gui.click.remove.offline`，请将旧的删除提示改为“右键点击：查看是否可私聊”。
+
+### 对你隐藏的好友 / Friends hidden from you
+
+其他插件对某位玩家隐藏了他的好友时，这位好友在他那里按离线显示和处理；这不只包括隐身插件，也包括用同一机制（`hidePlayer`）「隐藏其他玩家」的插件。如果玩家隐身进服时好友仍收到上线通知，请把负责隐藏的插件设置为在进服时隐藏，而不是进服之后。
+
+When another plugin hides a friend from a player, that friend is shown and treated as offline for that player; this covers not only vanish plugins but also plugins that hide other players with the same mechanism (`hidePlayer`). If friends still get the online notice of a player who joins hidden, set the plugin that hides them to do so while they join, not afterwards.
 
 ### 黑名单管理 (`/friend blocklist`)
 
@@ -333,6 +339,11 @@ A renamed player keeps their old name in other players' friend lists and blackli
 玩家改名后，再次进入本服务器之前，在其他玩家的好友列表和黑名单中仍显示旧名字，命令也只认旧名字。多台服务器共用一个数据库时，改名的玩家进入其中任何一台，存储的名字就会更新。此后在其他服务器上，`/friend msg`、`tp`、`remove`、`unblock` 只认新名字，但 `/friend list`、Tab 补全和菜单可能仍显示旧名字，直到您重新进服或用过其中一个命令（`unblock` 刷新黑名单，其余刷新好友列表）。
 
 ## 📊 变更日志
+
+### v4.0.3 (2026-12-26)
+
+- 对某位玩家隐藏的好友，在他那里按离线显示和处理；能看见这位好友的玩家不受影响
+- 完整内容见 [CHANGELOG.md](CHANGELOG.md)
 
 ### v4.0.2 (2026-12-25)
 
