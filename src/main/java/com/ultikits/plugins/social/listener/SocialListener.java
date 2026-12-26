@@ -2,6 +2,7 @@ package com.ultikits.plugins.social.listener;
 
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.plugins.social.config.ConfigTextDefaults;
+import com.ultikits.plugins.social.util.Presence;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
@@ -12,6 +13,7 @@ import com.ultikits.ultitools.services.NotificationService;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -81,7 +83,7 @@ public class SocialListener implements Listener {
             if (online.getUniqueId().equals(playerId)
                     || !online.getWorld().equals(player.getWorld())
                     || !allowsWorldNotifications(online)
-                    || !online.canSee(player)
+                    || !Presence.isOnlineFor(online, player)
                     || !friendService.areFriends(online.getUniqueId(), playerId)
                     || friendService.isBlocked(online.getUniqueId(), playerId)) {
                 continue;
@@ -103,13 +105,19 @@ public class SocialListener implements Listener {
         }
     }
 
+    /** The player may have changed their name since they last joined. */
     @EventHandler
+    public void updateNamesOnJoin(PlayerJoinEvent event) {
+        friendService.updateStoredNames(event.getPlayer());
+    }
+
+    /**
+     * Runs last: plugins that hide a joining player do so in their own join listener. One that hides them
+     * only after the event is too late for this notice.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-
-        // The player may have changed their name since they last joined.
-        friendService.updateStoredNames(player);
-
         if (!friendService.getConfig().isNotifyFriendOnline()) {
             return;
         }
@@ -118,21 +126,25 @@ public class SocialListener implements Listener {
         for (Player online : Bukkit.getOnlinePlayers()) {
             if (online.equals(player)) continue;
             
-            if (friendService.areFriends(online.getUniqueId(), player.getUniqueId())) {
+            if (Presence.isOnlineFor(online, player)
+                    && friendService.areFriends(online.getUniqueId(), player.getUniqueId())) {
                 notifyPlayer(online, ConfigTextDefaults.FRIEND_ONLINE_MESSAGE.player(messages,
                     friendService.getConfig().getFriendOnlineMessage(), player.getName()));
             }
         }
     }
     
+    /** Clear cache and session-only arrival throttle, even when offline notifications are disabled. */
     @EventHandler
+    public void clearCacheOnQuit(PlayerQuitEvent event) {
+        worldArrivalNotifications.remove(event.getPlayer().getUniqueId());
+        friendService.clearCache(event.getPlayer().getUniqueId());
+    }
+
+    /** Runs first: some plugins show a hidden player again in their own quit listener. */
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        
-        // Clear cache and session-only arrival throttle, even when offline notifications are disabled.
-        worldArrivalNotifications.remove(player.getUniqueId());
-        friendService.clearCache(player.getUniqueId());
-        
         if (!friendService.getConfig().isNotifyFriendOffline()) {
             return;
         }
@@ -141,7 +153,8 @@ public class SocialListener implements Listener {
         for (Player online : Bukkit.getOnlinePlayers()) {
             if (online.equals(player)) continue;
             
-            if (friendService.areFriends(online.getUniqueId(), player.getUniqueId())) {
+            if (Presence.isOnlineFor(online, player)
+                    && friendService.areFriends(online.getUniqueId(), player.getUniqueId())) {
                 notifyPlayer(online, ConfigTextDefaults.FRIEND_OFFLINE_MESSAGE.player(messages,
                     friendService.getConfig().getFriendOfflineMessage(), player.getName()));
             }

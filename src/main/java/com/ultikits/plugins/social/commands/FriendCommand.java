@@ -9,6 +9,7 @@ import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
 import com.ultikits.plugins.social.service.FriendService;
+import com.ultikits.plugins.social.util.Presence;
 import com.ultikits.ultitools.abstracts.command.BaseCommandExecutor;
 import com.ultikits.ultitools.abstracts.command.validation.validators.SenderTypeValidator;
 import com.ultikits.ultitools.annotations.command.*;
@@ -76,7 +77,7 @@ public class FriendCommand extends BaseCommandExecutor {
         
         messages.send(player, messages.key("social.list.header"), Arg.number("count", friends.size()));
         for (FriendshipData friend : friends) {
-            boolean online = Bukkit.getPlayer(UUID.fromString(friend.getFriendUuid())) != null;
+            boolean online = Presence.find(player, UUID.fromString(friend.getFriendUuid())) != null;
             Text status = Text.of(messages.key(online ? "social.status.online" : "social.status.offline"));
             Text favorite = friend.isFavorite()
                 ? Text.of(messages.key("social.gui.favorite.star")) : Text.plain("");
@@ -88,7 +89,7 @@ public class FriendCommand extends BaseCommandExecutor {
     @CmdMapping(format = "add <player>")
     public void addFriend(@CmdSender Player sender, @CmdParam("player") String targetName) {
         Player target = Bukkit.getPlayerExact(targetName);
-        if (target == null) {
+        if (!Presence.isOnlineFor(sender, target)) {
             messages.send(sender, messages.key("social.player.not.online"), Arg.string("player", targetName));
             return;
         }
@@ -145,7 +146,7 @@ public class FriendCommand extends BaseCommandExecutor {
             return;
         }
 
-        Player target = Bukkit.getPlayer(UUID.fromString(targetFriend.getFriendUuid()));
+        Player target = Presence.find(player, UUID.fromString(targetFriend.getFriendUuid()));
         if (target == null) {
             messages.send(player, messages.key("social.friend.not.online"), Arg.string("player", friendName));
             return;
@@ -171,7 +172,7 @@ public class FriendCommand extends BaseCommandExecutor {
             return;
         }
 
-        Player target = Bukkit.getPlayer(UUID.fromString(targetFriend.getFriendUuid()));
+        Player target = Presence.find(sender, UUID.fromString(targetFriend.getFriendUuid()));
         if (target == null) {
             messages.send(sender, messages.key("social.friend.not.online"), Arg.string("player", friendName));
             return;
@@ -221,8 +222,9 @@ public class FriendCommand extends BaseCommandExecutor {
 
     private void block(Player player, String targetName, OfflinePlayer offline) {
         Player target = Bukkit.getPlayerExact(targetName);
-        if (target == null) {
-            if (!offline.hasPlayedBefore()) {
+        if (!Presence.isOnlineFor(player, target)) {
+            // An online player on their first visit has not "played before" yet.
+            if (target == null && !offline.hasPlayedBefore()) {
                 messages.send(player, messages.key("social.player.not.exist"), Arg.string("player", targetName));
                 return;
             }
@@ -230,7 +232,7 @@ public class FriendCommand extends BaseCommandExecutor {
             // Read before blocking: blocking removes the friendship (UltiKits/UltiSocial#17)
             boolean wereFriends = friendService.areFriends(player.getUniqueId(), offline.getUniqueId());
             // A former name can still lead to a player who is online under a new one.
-            Player renamed = Bukkit.getPlayer(offline.getUniqueId());
+            Player renamed = Presence.find(player, offline.getUniqueId());
             String storedName = renamed == null ? targetName : renamed.getName();
             if (friendService.addToBlacklist(player.getUniqueId(), offline.getUniqueId(), storedName, null)) {
                 messages.send(player, messages.key("social.player.blocked"), Arg.string("player", targetName));
@@ -318,9 +320,9 @@ public class FriendCommand extends BaseCommandExecutor {
             switch (subCmd) {
                 case "add":
                 case "block":
-                    // Online players (excluding self and already friends/blocked)
+                    // Players online for the sender, except the sender
                     for (Player online : Bukkit.getOnlinePlayers()) {
-                        if (!online.equals(player)) {
+                        if (!online.equals(player) && Presence.isOnlineFor(player, online)) {
                             suggestions.add(online.getName());
                         }
                     }
