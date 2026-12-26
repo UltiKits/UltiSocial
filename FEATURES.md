@@ -198,8 +198,9 @@ which is in-memory only) — a friendship or a block therefore survives a server
 FRIENDSHIP side is visible from EITHER account: it is stored as two rows, one per direction,
 created and removed together. A block is stored as exactly ONE row (`blocker -> blocked`), and
 `FriendService#getBlacklist` queries only by the blocker's own `player_uuid` — the blocked player
-is not told and cannot see, from their own `/friend blocklist`, that someone has
-blocked them; only the blocker's own list ever shows the relationship.
+gets no notice when it happens and cannot see it in their own `/friend blocklist`; only the
+blocker's own list ever shows the relationship. While the block exists, friend requests, teleports
+and private messages between the two are answered with `messages.blocked`, whichever of them acts.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
