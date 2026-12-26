@@ -212,7 +212,7 @@ file keeps it and receives updated guidance naming the new keys. No automatic mi
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultisocial.config.social.gui_title | The friend list GUI's own title template, `{COUNT}`/`{MAX}` placeholders | config | `config/social.yml: gui_title (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | FriendListGUI#FriendListGUI |
+| ultisocial.config.social.gui_title | The friend list GUI's own title template, `{COUNT}`/`{MAX}` placeholders | config | `config/social.yml: gui_title (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | SocialMenus#friendTitle |
 | ultisocial.config.social.max_friends | Maximum number of friends per player (range 1-500, enforced by `@Range`); checked for the sender on send and both players on acceptance | config | `config/social.yml: max_friends (default: 50)` | n/a | n/a | admin | brief | FriendService#sendRequest, FriendService#acceptRequest |
 | ultisocial.config.social.messages.already_friends | Message shown when the sender tries to friend-request someone already on their friends list | config | `config/social.yml: messages.already_friends (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | FriendService#sendRequest |
 | ultisocial.config.social.messages.blocked | Message shown when a friend request or its acceptance is refused because either party has blocked the other (bidirectional check) | config | `config/social.yml: messages.blocked (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | FriendService#sendRequest, FriendService#acceptRequest |
