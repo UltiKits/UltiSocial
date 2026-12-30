@@ -1,13 +1,18 @@
 package com.ultikits.plugins.social.gui;
 
 import com.ultikits.plugins.social.UltiSocial;
+import com.ultikits.ultitools.testkit.ui.TestDialogs;
+import com.ultikits.ultitools.testkit.ui.TestLayout;
+import com.ultikits.ultitools.ui.UiPage;
+import com.ultikits.ultitools.ui.UiService;
+import com.ultikits.ultitools.ui.Layout;
+import com.ultikits.ultitools.ui.UiIcon;
+import com.ultikits.ultitools.ui.layout.Node;
+import com.ultikits.ultitools.ui.layout.Theme;
 import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
-import com.ultikits.ultitools.item.DataPatch;
-import com.ultikits.ultitools.item.ItemRenderer;
-import com.ultikits.ultitools.item.ItemSpec;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.beans.BeanOverrides;
 import com.ultikits.ultitools.testkit.beans.ConfigureTestBeans;
@@ -15,23 +20,9 @@ import com.ultikits.ultitools.testkit.config.ConfigOverride;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Messages;
-import com.ultikits.ultitools.ui.GridSession;
-import com.ultikits.ultitools.ui.GridSlot;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.ResolvableProfile;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
-import org.bukkit.Material;
-import org.bukkit.GameMode;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerTeleportEvent;
-import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryAction;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,10 +50,10 @@ class SocialMenusTest {
     @Autowired private SocialMenus menus;
     @Autowired private FriendService friends;
     @Autowired private Messages messages;
-    @Autowired private ItemRenderer itemRenderer;
     private ServerMock server;
     private PlayerMock viewer;
     private TestTime time;
+    private TestDialogs dialogs;
 
     @ConfigureTestBeans
     static void freezeClock(BeanOverrides beans) {
@@ -70,8 +61,9 @@ class SocialMenusTest {
     }
 
     @BeforeEach
-    void prepare(ServerMock server) {
+    void prepare(ServerMock server, TestDialogs dialogs) {
         this.server = server;
+        this.dialogs = dialogs;
         time = new TestTime(server);
         viewer = server.addPlayer("Viewer");
         viewer.setOp(true);
@@ -79,284 +71,73 @@ class SocialMenusTest {
         drain();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"小明", "Abcdefghijklmnopq"})
-    void offlineMenuHeadsUseOnlyTheUuidAndStillDisplayTheStoredName(String storedName) {
-        var targetUuid = UUID.randomUUID();
-        module.getDataOperator(FriendshipData.class).insert(
-            FriendshipData.create(viewer.getUniqueId(), targetUuid, storedName));
-        module.getDataOperator(BlacklistData.class).insert(
-            BlacklistData.create(viewer.getUniqueId(), targetUuid, storedName));
-        friends.clearCache(viewer.getUniqueId());
+    private DialogSteps steps() { return new DialogSteps(dialogs, time, viewer); }
 
-        var friendSession = menus.openFriends(viewer);
-        assertOfflineHeadProfile(friendSession, targetUuid);
-        assertFriendHeadCustomName(friendSession, storedName);
-        var blockSession = menus.openBlacklist(viewer);
-        assertOfflineHeadProfile(blockSession, targetUuid);
-        assertBlacklistHeadCustomName(blockSession.current().item(GridSlot.ofIndex(0)).orElseThrow().icon(), storedName);
-    }
-
-    @Test
-    void onlineMenuHeadUsesTheLiveProfileRatherThanTheStoredName() {
-        var target = server.addPlayer("Target");
-        module.getDataOperator(FriendshipData.class).insert(
-            FriendshipData.create(viewer.getUniqueId(), target.getUniqueId(), "OldName"));
-        friends.clearCache(viewer.getUniqueId());
-
-        var profile = menuHeadProfile(menus.openFriends(viewer));
-        assertThat(profile.uuid()).isEqualTo(target.getUniqueId());
-        assertThat(profile.name()).isEqualTo(target.getName());
-    }
-
-    @Test
-    void onlineBlacklistHeadKeepsTheColoredPrefixAndStoredNameOverTheProfileName() {
-        var target = server.addPlayer("Target");
-        String storedName = "OldName";
-        module.getDataOperator(BlacklistData.class).insert(
-            BlacklistData.create(viewer.getUniqueId(), target.getUniqueId(), storedName, null, 0L));
-        friends.clearCache(viewer.getUniqueId());
-
-        var session = menus.openBlacklist(viewer);
-        var profile = menuHeadProfile(session);
-        assertThat(profile.uuid()).isEqualTo(target.getUniqueId());
-        assertThat(profile.name()).isEqualTo(target.getName());
-        assertBlacklistHeadCustomName(session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon(), storedName);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void personalInventoryIsUsableButIconsAreStillProtected(boolean blacklist) {
-        if (blacklist) {
-            menus.openBlacklist(viewer);
-        } else {
-            menus.openFriends(viewer);
-        }
-        time.advanceTicks(1);
-        assertThat(viewer.getOpenInventory().getTopInventory().getSize()).isEqualTo(54);
-        viewer.getOpenInventory().setItem(54, ItemStack.of(Material.STONE));
-        assertThat(click(54, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled()).isFalse();
-        assertThat(click(49, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled()).isTrue();
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void refreshAfterLastEntryDisappearsReturnsToPreviousPage(boolean blacklist) {
-        var owner = viewer.getUniqueId();
-        for (int i = 0; i < 46; i++) {
-            if (blacklist) {
-                module.getDataOperator(BlacklistData.class).insert(BlacklistData.create(owner, UUID.randomUUID(), "B" + i));
-            } else {
-                module.getDataOperator(FriendshipData.class).insert(FriendshipData.create(owner, UUID.randomUUID(), "F" + i));
-            }
-        }
-        var session = blacklist ? menus.openBlacklist(viewer) : menus.openFriends(viewer);
-        time.advanceTicks(1);
-        click(53, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 2 / 2");
-        if (blacklist) {
-            click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        } else {
-            // Another session removed a friend before this favorite refresh.
-            module.getDataOperator(FriendshipData.class).delById(friends.getFriends(owner).getFirst().getId());
-            click(0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        }
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 1 / 1");
-        assertThat(session.current().item(GridSlot.ofIndex(44))).isPresent();
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void sameSlotRapidLeftClickPagesOnceAndDoubleClickNeverPages(boolean blacklist) {
-        for (int index = 0; index < 136; index++) {
-            if (blacklist) {
-                module.getDataOperator(BlacklistData.class).insert(
-                    BlacklistData.create(viewer.getUniqueId(), UUID.randomUUID(), "Blocked" + index));
-            } else {
-                module.getDataOperator(FriendshipData.class).insert(
-                    FriendshipData.create(viewer.getUniqueId(), UUID.randomUUID(), "Friend" + index));
-            }
-        }
-        var session = blacklist ? menus.openBlacklist(viewer) : menus.openFriends(viewer);
-        time.advanceTicks(1);
-        assertThat(pageNumber(session)).isEqualTo("Page 1 / 4");
-        click(53, ClickType.DOUBLE_CLICK, InventoryAction.COLLECT_TO_CURSOR);
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 1 / 4");
-        click(53, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        click(53, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 2 / 4");
-        click(53, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        click(53, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 4 / 4");
-        click(45, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 3 / 4");
-    }
-
-    @Test
-    void blacklistTitleTracksUnblocksInTheOpenMenu() {
-        assertThat(friends.addToBlacklist(viewer, server.addPlayer("First"), null)).isTrue();
-        assertThat(friends.addToBlacklist(viewer, server.addPlayer("Second"), null)).isTrue();
-        drain();
-        var session = menus.openBlacklist(viewer);
-        time.advanceTicks(1);
-        assertThat(render(session.current().title())).isEqualTo("Blacklist Management (2)");
-
-        click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        time.advanceTicks(2);
-        assertThat(friends.getBlacklist(viewer.getUniqueId())).hasSize(1);
-        assertThat(render(session.current().title())).isEqualTo("Blacklist Management (1)");
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void blacklistKeepsLeftAndShiftLeftUnblockAndBackButton(boolean shift) {
-        PlayerMock blocked = server.addPlayer("Blocked");
-        assertThat(friends.addToBlacklist(viewer, blocked, null)).isTrue();
-        drain();
-        var session = menus.openBlacklist(viewer);
-        time.advanceTicks(1);
-        assertThat(viewer.getOpenInventory().getTopInventory().getItem(0).getType()).isEqualTo(Material.PLAYER_HEAD);
-        click(0, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        time.advanceTicks(2);
-        assertThat(friends.getBlacklist(viewer.getUniqueId())).hasSize(1);
-        click(0, shift ? ClickType.SHIFT_LEFT : ClickType.LEFT,
-            shift ? InventoryAction.MOVE_TO_OTHER_INVENTORY : InventoryAction.PICKUP_ALL);
-        time.advanceTicks(2);
-        assertThat(friends.getBlacklist(viewer.getUniqueId())).isEmpty();
-        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.player.unblocked"), string("player", "Blocked"));
-        assertThat(viewer.getOpenInventory().getTopInventory().getItem(22).getType()).isEqualTo(Material.EMERALD);
-        click(47, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        time.advanceTicks(2);
-        assertThat(session.isOpen()).isFalse();
-        assertThat(viewer.getOpenInventory().getTopInventory().getItem(49).getType()).isEqualTo(Material.BOOK);
-    }
-
-    @Test
-    void refreshReturnsToFirstPageWhenAllRowsDisappear() {
-        var rows = module.getDataOperator(BlacklistData.class);
-        for (int entry = 0; entry < 91; entry++) {
-            rows.insert(BlacklistData.create(viewer.getUniqueId(), UUID.randomUUID(), "Blocked" + entry));
-        }
-        var session = menus.openBlacklist(viewer);
-        time.advanceTicks(1);
-        click(53, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        click(53, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 3 / 3");
-
-        var cached = friends.getBlacklist(viewer.getUniqueId());
-        cached.subList(0, 90).forEach(row -> rows.delById(row.getId()));
-        click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        time.advanceTicks(2);
-        assertThat(pageNumber(session)).isEqualTo("Page 1 / 1");
-    }
-
-    @Test
-    void unblockTargetsClickedUuidWhenNamesMatch() {
-        var owner = viewer.getUniqueId();
-        var rows = module.getDataOperator(BlacklistData.class);
-        var newer = UUID.randomUUID();
-        rows.insert(BlacklistData.create(owner, UUID.randomUUID(), "Shared", null, 1L));
-        rows.insert(BlacklistData.create(owner, newer, "Shared", null, 2L));
-        friends.clearCache(owner);
-        menus.openBlacklist(viewer);
-        time.advanceTicks(1);
-        click(1, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        time.advanceTicks(2);
-        assertThat(friends.isBlockedBy(owner, newer)).isTrue();
-        assertThat(friends.getBlacklist(owner)).hasSize(1);
-    }
-
-    @Test
-    void favoriteTargetsClickedUuidWhenNamesMatch() {
-        var owner = viewer.getUniqueId();
-        var rows = module.getDataOperator(FriendshipData.class);
-        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "Shared", 1L));
-        rows.insert(FriendshipData.create(owner, UUID.randomUUID(), "Shared", 2L));
-        friends.clearCache(owner);
+    private void open() {
         menus.openFriends(viewer);
-        time.advanceTicks(1);
-        var clicked = friends.getFriends(owner).get(1).getFriendUuid();
-        click(1, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        time.advanceTicks(2);
-        assertThat(friends.getFriends(owner)).filteredOn(FriendshipData::isFavorite)
-            .extracting(FriendshipData::getFriendUuid).containsExactly(clicked);
+        steps().settle();
+        steps().click("open-");
     }
 
-    @Test
-    void blacklistHeadShowsTimestampAndOnlyNonemptyReason() {
-        var rows = module.getDataOperator(BlacklistData.class);
-        for (String reason : new String[]{null, "", "&a<red>"}) {
-            var row = BlacklistData.create(viewer.getUniqueId(), UUID.randomUUID(), "Blocked", reason);
-            row.setCreatedTime(0);
-            rows.insert(row);
-        }
-        var session = menus.openBlacklist(viewer);
-        time.advanceTicks(1);
-        var timestamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").format(new java.util.Date(0));
-        int withReason = 0;
-        for (int slot = 0; slot < 3; slot++) {
-            var icon = session.current().item(GridSlot.ofIndex(slot)).orElseThrow().icon();
-            assertBlacklistHeadCustomName(icon, "Blocked");
-            var lore = icon.lore().stream().map(this::render).toList();
-            assertThat(lore).startsWith("Blocked: " + timestamp).endsWith("", "Left-click: Unblock player",
-                "Once unblocked, they can be added as a friend again");
-            if (lore.size() == 5) {
-                assertThat(lore.get(1)).isEqualTo("Reason: &a<red>");
-                withReason++;
-            } else {
-                assertThat(lore).hasSize(4);
+    @Test void storageFailureReportsToPlayerAndLog() throws Exception {
+        var field = FriendService.class.getDeclaredField("dataOperator");
+        field.setAccessible(true);
+        var operator = field.get(friends);
+        var broken = org.mockito.Mockito.mock(com.ultikits.ultitools.interfaces.DataOperator.class);
+        var failure = new com.ultikits.ultitools.exceptions.DataAccessException(
+            com.ultikits.ultitools.exceptions.ErrorCode.DATA_OPERATION_FAILED, "storage-down");
+        org.mockito.Mockito.when(broken.query()).thenThrow(failure);
+        var logged = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var handler = new java.util.logging.Handler() {
+            public void publish(java.util.logging.LogRecord record) {
+                if (record.getThrown() != null) logged.set(record.getThrown());
             }
+            public void flush() {}
+            public void close() {}
+        };
+        var logger = server.getPluginManager().getPlugin("UltiTools").getLogger();
+        logger.addHandler(handler);
+        field.set(friends, broken);
+        try {
+            menus.openFriends(viewer);
+            steps().settle();
+            assertThat(viewer.nextComponentMessage()).isNotNull();
+            assertThat(logged.get()).isSameAs(failure);
+        } finally {
+            field.set(friends, operator);
+            logger.removeHandler(handler);
         }
-        assertThat(withReason).isOne();
     }
 
-    @Test
-    void onlineHeadShowsNicknameFavoriteWorldGameModeDateAndControls() {
-        PlayerMock target = server.addPlayer("Target");
-        target.setGameMode(GameMode.ADVENTURE);
-        var row = FriendshipData.create(viewer.getUniqueId(), target.getUniqueId(), target.getName());
-        row.setCreatedTime(0);
-        row.setFavorite(true);
-        row.setNickname("Nickname");
+    @Test void decoratedTextStaysOnThePanelWithoutPageControls() {
+        var row = FriendshipData.create(viewer.getUniqueId(), UUID.randomUUID(), "Friend");
+        row.setNickname("&e&nNice\n&oName§m");
         module.getDataOperator(FriendshipData.class).insert(row);
-        friends.clearCache(viewer.getUniqueId());
-        var session = menus.openFriends(viewer);
-        time.advanceTicks(1);
-        var item = session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon();
-        assertThat(viewer.getOpenInventory().getTopInventory().getItem(0).getType()).isEqualTo(Material.PLAYER_HEAD);
-        assertFriendHeadCustomName(session, "★ Nickname (Target)");
-        assertThat(item.lore().stream().map(this::render)).containsExactly("● Online",
-            "World: " + target.getWorld().getName(), "Mode: Adventure",
-            "Added: " + new java.text.SimpleDateFormat("yyyy-MM-dd").format(new java.util.Date(0)), "",
-            "Left-click: Teleport to friend", "Right-click: Send private message", "Shift+Left-click: Remove from favorites",
-            "Shift+Right-click: Remove friend");
+        menus.openFriends(viewer);
+        steps().settle();
+        assertThat(steps().layout().lines().toString()).contains("Nice Name").doesNotContain("&n", "§m", "item.minecraft.", "block.minecraft.");
+        assertThat(steps().layout().targets()).hasSize(1);
+        steps().click("open-");
+        assertThat(dialogs.current(viewer).orElseThrow().title()).contains("Nice Name");
     }
 
-    @Test
-    void onlineHeadDisplaysFavoriteStarAfterToggleAndReopen() {
-        linkedTarget();
-        var session = menus.openFriends(viewer);
-        time.advanceTicks(1);
-        click(0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        time.advanceTicks(2);
-        assertFriendHeadCustomName(session, "★ Target");
+    @Test void longBlockReasonWrapsAtWordsAndKeepsItsOriginalHint() {
+        String reason = "&nFirst\n" + "blueberries ".repeat(11) + "last";
+        module.getDataOperator(BlacklistData.class).insert(
+            BlacklistData.create(viewer.getUniqueId(), UUID.randomUUID(), "Blocked", reason, 1L));
+        menus.openBlacklist(viewer);
+        steps().settle();
+        steps().click("open-");
+        var lines = steps().layout().lines();
+        assertThat(lines).anyMatch(line -> line.startsWith("blueberries"));
+        assertThat(String.join(" ", lines)).contains("Reason: First " + reason.substring(8)).doesNotContain("&n");
+        assertThat(steps().layout().targets().toString()).contains("&nFirst");
+    }
 
-        viewer.closeInventory();
-        var reopened = menus.openFriends(viewer);
-        time.advanceTicks(1);
-        assertFriendHeadCustomName(reopened, "★ Target");
-
-        click(0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        time.advanceTicks(2);
-        assertFriendHeadCustomName(reopened, "Target");
+    @Test void opensDialog() {
+        menus.openFriends(viewer);
+        steps().settle();
+        assertThat(dialogs.layout(viewer)).isPresent();
     }
 
     @ParameterizedTest
@@ -366,12 +147,12 @@ class SocialMenusTest {
         PlayerMock target = linkedTarget();
         target.teleport(target.getLocation().add(5, 0, 0));
         var start = viewer.getLocation();
-        var session = menus.openFriends(viewer);
+        open();
         time.advanceTicks(1);
         if (change.equals("offline-before-click")) target.disconnect();
         if (change.equals("removed-before-click")) deletePair(target);
         drain();
-        click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        dialogs.clickKey(viewer, steps().key("TP"));
         time.advanceTicks(1);
         if (change.equals("offline-after-click")) {
             target.disconnect();
@@ -381,7 +162,7 @@ class SocialMenusTest {
         if (change.equals("viewer-blocks")) storeBlock(viewer, target);
         if (change.equals("target-blocks")) storeBlock(target, viewer);
         if (change.equals("unrelated-block")) storeBlock(target, server.addPlayer("Unrelated"));
-        time.advanceTicks(3);
+        steps().settle();
         var replies = new MessageAssertions(messages);
         if (change.equals("unchanged") || change.equals("unrelated-block")) {
             assertThat(viewer.getLocation()).isEqualTo(target.getLocation());
@@ -394,7 +175,7 @@ class SocialMenusTest {
                 : change.startsWith("removed") ? "social.not.friend" : "social.blocked";
             replies.assertMessage(viewer, messages.key(key), string("player", "Target"));
         }
-        assertThat(session.isOpen()).isEqualTo(change.equals("offline-before-click"));
+        assertThat(dialogs.current(viewer)).isEmpty();
         assertThat(viewer.nextComponentMessage()).isNull();
     }
 
@@ -450,102 +231,11 @@ class SocialMenusTest {
         if (source.equals("command")) {
             assertThat(server.dispatchCommand(viewer, "friend tp Target")).isTrue();
         } else {
-            menus.openFriends(viewer);
+            open();
             time.advanceTicks(1);
-            click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+            dialogs.clickKey(viewer, steps().key("TP"));
         }
-        time.advanceTicks(3);
-    }
-
-    @Test
-    void sameTickTeleportClicksDoNotMoveTwiceOrReportTwice() {
-        var target = linkedTarget();
-        var secondTarget = server.addPlayer("Zebra");
-        assertThat(friends.sendRequest(viewer, secondTarget)).isTrue();
-        assertThat(friends.acceptRequest(secondTarget, viewer.getName())).isTrue();
-        target.teleport(target.getLocation().add(8, 0, 0));
-        secondTarget.teleport(secondTarget.getLocation().add(16, 0, 0));
-        drain();
-        menus.openFriends(viewer);
-        time.advanceTicks(1);
-        assertThat(click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled()).isTrue();
-        assertThat(click(1, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled()).isTrue();
-        time.advanceTicks(4);
-        assertThat(viewer.getLocation()).isEqualTo(target.getLocation());
-        assertThat(friends.canTeleport(viewer.getUniqueId())).isFalse();
-        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.success"), string("player", "Target"));
-        assertThat(viewer.nextComponentMessage()).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void ordinaryRightClickPreservesBothRowsWhenFriendIsOffline(boolean onlineAtRender) {
-        var target = linkedTarget();
-        if (!onlineAtRender) target.disconnect();
-        menus.openFriends(viewer);
-        time.advanceTicks(1);
-        if (onlineAtRender) target.disconnect();
-        drain();
-
-        click(0, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        time.advanceTicks(2);
-
-        var rows = module.getDataOperator(FriendshipData.class);
-        assertThat(rows.query().where("player_uuid").eq(viewer.getUniqueId().toString()).list()).hasSize(1);
-        assertThat(rows.query().where("player_uuid").eq(target.getUniqueId().toString()).list()).hasSize(1);
-        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.friend.not.online"),
-            string("player", "Target"));
-        assertThat(viewer.nextComponentMessage()).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void closingBeforeTheNextUiTickDiscardsTheQueuedFriendRemoval(boolean closeBeforeTick) {
-        var target = linkedTarget();
-        var session = menus.openFriends(viewer);
-        time.advanceTicks(1);
-        assertThat(click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY).isCancelled()).isTrue();
-        assertThat(session.isOpen()).isTrue();
-        assertThat(friends.areFriends(viewer.getUniqueId(), target.getUniqueId())).isTrue();
-
-        if (closeBeforeTick) viewer.closeInventory();
-        time.advanceTicks(2);
-
-        assertThat(friends.areFriends(viewer.getUniqueId(), target.getUniqueId())).isEqualTo(closeBeforeTick);
-        assertThat(friends.areFriends(target.getUniqueId(), viewer.getUniqueId())).isEqualTo(closeBeforeTick);
-        if (!closeBeforeTick) {
-            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.friend.removed"), string("player", "Target"));
-        }
-        assertThat(viewer.nextComponentMessage()).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void disabledAndCooldownTeleportKeepTheMenuOpen(boolean enabled) {
-        var target = linkedTarget();
-        target.teleport(target.getLocation().add(8, 0, 0));
-        var before = viewer.getLocation();
-        friends.getConfig().setTpToFriendEnabled(enabled);
-        if (enabled) friends.setTpCooldown(viewer.getUniqueId());
-        try {
-            var session = menus.openFriends(viewer);
-            time.advanceTicks(1);
-            assertThat(session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon().lore()
-                .stream().map(this::render).anyMatch("Left-click: Teleport to friend"::equals)).isEqualTo(enabled);
-            click(0, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-            time.advanceTicks(3);
-            assertThat(viewer.getLocation()).isEqualTo(before);
-            assertThat(session.isOpen()).isTrue();
-            if (enabled) {
-                new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.cooldown"),
-                    number("seconds", 30));
-            } else {
-                assertThat(friends.canTeleport(viewer.getUniqueId())).isTrue();
-            }
-            assertThat(viewer.nextComponentMessage()).isNull();
-        } finally {
-            friends.getConfig().setTpToFriendEnabled(true);
-        }
+        steps().settle();
     }
 
     @ParameterizedTest
@@ -557,11 +247,12 @@ class SocialMenusTest {
         friends.clearCache(viewer.getUniqueId());
         if (!online) target.disconnect();
         drain();
-        menus.openFriends(viewer);
-        time.advanceTicks(1);
-        click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        time.advanceTicks(2);
+        open();
+        steps().click("REMOVE");
+        assertThat(rows.query().where("player_uuid").eq(viewer.getUniqueId().toString()).list()).hasSize(2);
+        dialogs.click(viewer, true);
+        if (dialogs.current(viewer).isPresent()) dialogs.click(viewer, true);
+        steps().settle();
         var assertions = new MessageAssertions(messages);
         assertions.assertMessage(viewer, messages.key("social.friend.removed"), string("player", "Target"));
         assertThat(viewer.nextComponentMessage()).isNull();
@@ -581,122 +272,275 @@ class SocialMenusTest {
         new MessageAssertions(messages).assertMessage(viewer, messages.key("social.request.received"), string("player", "Requester"));
     }
 
-    @Test
-    void pendingRequestsClosesBeforeTheFollowingTickDispatchesTheCommand() {
-        PlayerMock requester = server.addPlayer("Requester");
-        assertThat(friends.sendRequest(requester, viewer)).isTrue();
-        drain();
-        var session = menus.openFriends(viewer);
-        time.advanceTicks(1);
-        var displayedMenu = viewer.getOpenInventory().getTopInventory();
-        assertThat(displayedMenu.getItem(47).getType()).isEqualTo(Material.WRITABLE_BOOK);
-        assertThat(click(47, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled()).isTrue();
-        assertThat(session.isOpen()).isTrue();
-        assertThat(viewer.nextComponentMessage()).isNull();
-        time.advanceTicks(1);
-        assertThat(session.isOpen()).isFalse();
-        assertThat(viewer.getOpenInventory().getTopInventory()).isNotSameAs(displayedMenu);
-        assertThat(viewer.nextComponentMessage()).isNull();
-        time.advanceTicks(1);
-        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.requests.header"));
-        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.requests.entry"), string("player", "Requester"));
+    @ParameterizedTest
+    @CsvSource({"en,false","zh,false","en,true","zh,true"})
+    void fullPagesFitAndKeepTheLastPageOnBack(String language, boolean blocks) {
+        viewer.setLocale(Locale.forLanguageTag(language));
+        var owner = viewer.getUniqueId();
+        for (int i = 0; i < 9; i++) {
+            String name = "WWWWWWWWWWWWWWW" + i;
+            if (blocks) module.getDataOperator(BlacklistData.class).insert(
+                BlacklistData.create(owner, UUID.randomUUID(), name, "<red>reason", i + 1L));
+            else module.getDataOperator(FriendshipData.class).insert(FriendshipData.create(owner, UUID.randomUUID(), name));
+        }
+        if (blocks) menus.openBlacklist(viewer);
+        else {
+            assertThat(friends.sendRequest(server.addPlayer("Request"), viewer)).isTrue();
+            menus.openFriends(viewer);
+        }
+        steps().settle();
+        assertThat(steps().layout().targets().stream().filter(t -> t.clickable() && t.key().startsWith("open-"))).hasSize(8);
+        var next = steps().layout().targets().stream().filter(t -> t.clickable() && !t.key().startsWith("open-")
+            && !t.key().equals("FRIENDS") && !t.key().equals("requests")).findFirst().orElseThrow();
+        steps().click(next.key());
+        String key = steps().key("open-");
+        steps().click(key);
+        if (blocks) assertThat(steps().layout().lines().toString()).contains("<red>reason");
+        steps().click("BACK");
+        assertThat(steps().key("open-")).isEqualTo(key);
+        steps().click(key);
+        if (blocks) steps().click("UNBLOCK");
+        else {
+            steps().click("REMOVE");
+            steps().answer(true);
+        }
+        assertThat(steps().layout().targets().stream().filter(t -> t.key().startsWith("open-"))).hasSize(8);
+        assertThat(steps().layout().targets().toString()).doesNotContain(key);
     }
 
-    @Test
-    void paneShownWithoutPendingRequestsHasNoClickAction() {
-        var session = menus.openFriends(viewer);
-        time.advanceTicks(1);
-        assertRequestsClickOnlyShowsThePane(session);
+    @ParameterizedTest
+    @ValueSource(strings = {"escape","no","death","offline","permission","world","replaced"})
+    void removalRequiresCurrentConsent(String reason) {
+        var target = linkedTarget();
+        open();
+        steps().click("REMOVE");
+        switch (reason) {
+            case "escape" -> dialogs.close(viewer);
+            case "no" -> steps().answer(false);
+            case "death" -> viewer.setHealth(0);
+            case "offline" -> viewer.disconnect();
+            case "world" -> viewer.teleport(server.addSimpleWorld("other").getSpawnLocation());
+            case "permission" -> viewer.setOp(false);
+            case "replaced" -> {
+                deletePair(target);
+                module.getDataOperator(FriendshipData.class).insert(
+                    FriendshipData.create(viewer.getUniqueId(), target.getUniqueId(), "Replacement"));
+            }
+        }
+        if (!reason.equals("escape") && !reason.equals("no") && dialogs.current(viewer).isPresent()) dialogs.click(viewer, true);
+        steps().settle();
+        assertThat(friends.menuFriends(viewer.getUniqueId())).hasSize(1);
+        assertThat(friends.menuFriends(target.getUniqueId())).hasSize(1);
+    }
 
-        // A request that arrives later must not turn the pane still on screen into a button.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void requestIsCheckedAgain(boolean expired) {
         assertThat(friends.sendRequest(server.addPlayer("Requester"), viewer)).isTrue();
+        menus.openFriends(viewer);
+        steps().settle();
+        if (expired) assertThat(friends.denyRequest(viewer, "Requester")).isTrue();
         drain();
-        assertRequestsClickOnlyShowsThePane(session);
+        steps().click("requests");
+        if (expired) {
+            assertThat(steps().layout().targets().toString()).doesNotContain("requests");
+            assertThat(viewer.nextComponentMessage()).isNull();
+        } else {
+            assertThat(dialogs.current(viewer)).isEmpty();
+            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.requests.header"));
+            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.requests.entry"), string("player", "Requester"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void disabledAndCooldownTeleportKeepTheMenuOpen(boolean enabled) {
+        var target = linkedTarget();
+        target.teleport(target.getLocation().add(8, 0, 0));
+        var before = viewer.getLocation();
+        friends.getConfig().setTpToFriendEnabled(enabled);
+        if (enabled) friends.setTpCooldown(viewer.getUniqueId());
+        try {
+            open();
+            assertThat(steps().layout().targets().stream().anyMatch(t -> t.name().equals("Teleport"))).isEqualTo(enabled);
+            if (enabled) {
+                steps().click("TP");
+                new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.cooldown"), number("seconds", 30));
+                assertThat(steps().layout().lines().toString()).contains("30");
+            } else assertThat(friends.canTeleport(viewer.getUniqueId())).isTrue();
+            assertThat(dialogs.current(viewer)).isPresent();
+            assertThat(viewer.getLocation()).isEqualTo(before);
+            assertThat(viewer.nextComponentMessage()).isNull();
+        } finally {
+            friends.getConfig().setTpToFriendEnabled(true);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void sameNameActionsUseUuid(boolean blocks) {
+        var owner = viewer.getUniqueId();
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        for (var id : java.util.List.of(first, second)) {
+            if (blocks) module.getDataOperator(BlacklistData.class).insert(BlacklistData.create(owner, id, "Shared"));
+            else module.getDataOperator(FriendshipData.class).insert(FriendshipData.create(owner, id, "Shared"));
+        }
+        if (blocks) menus.openBlacklist(viewer);
+        else menus.openFriends(viewer);
+        steps().settle();
+        steps().click("open-" + second);
+        if (blocks) {
+            steps().click("UNBLOCK");
+            assertThat(friends.getBlacklist(owner)).extracting(BlacklistData::getBlockedUuid).containsExactly(first.toString());
+            assertThat(dialogs.current(viewer).orElseThrow().title()).contains("(1)");
+            steps().click("FRIENDS");
+            assertThat(dialogs.current(viewer).orElseThrow().title()).contains("Friend List");
+        } else {
+            steps().click("STAR");
+            assertThat(friends.getFriends(owner)).filteredOn(FriendshipData::isFavorite)
+                .extracting(FriendshipData::getFriendUuid).containsExactly(second.toString());
+            assertThat(steps().layout().targets().toString()).contains("★ Shared");
+        }
+    }
+
+    // TestDialogs always prefers panels. Present the public fallback through the same page reducer.
+    @Test
+    void plainDialogsShareActionsAndConfirmation() throws Exception {
+        var field = SocialMenus.class.getDeclaredField("ui");
+        field.setAccessible(true);
+        var original = (UiService) field.get(menus);
+        var plain = org.mockito.Mockito.mock(UiService.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            UiPage<Object, Object> page = call.getArgument(1);
+            return UiPage.of(page.initial()).<Object>view(state -> {
+                var intent = page.view(state);
+                assertThat(intent.explicitTheme()).isSameAs(Theme.DARK);
+                var title = messages.render(intent.title(), viewer);
+                assertThat(title.color()).isNull();
+                assertThat(title.children()).allMatch(child -> child.color() == null);
+                if (!(intent instanceof Layout<?> layout)) return intent;
+                var scope = TestLayout.scope(layout, viewer.locale(), t -> messages.render(t, viewer));
+                if (layout.fallback() != null) assertThat(layout.fallback().explicitTheme()).isSameAs(Theme.DARK);
+                if (layout.root() instanceof Node.Flow<?> flow) {
+                    for (var child : flow.children()) {
+                        if (!(child instanceof Node.Grid<?> grid)) continue;
+                        var card = (Node.Box<?>) ((Node.Target<?>) grid.children().getFirst()).child();
+                        assertThat(card.style().fill()).isEqualTo(Theme.DARK.surface());
+                        assertThat(card.style().border()).isEqualTo(Theme.DARK.border());
+                        var icon = (Node.Icon<?>) ((Node.Flow<?>) card.child()).children().getFirst();
+                        assertThat(icon.icon()).isInstanceOf(UiIcon.Head.class);
+                    }
+                }
+                TestLayout.record(layout, TestLayout.scope(layout, viewer.locale(), text -> {
+                    var component = messages.render(text, viewer);
+                    var value = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(component);
+                    if (value.matches("● Online|○ Offline|Back to friend list|Remove friend|Teleport|Favorite|Unblock")) {
+                        assertThat(component.color()).isNull();
+                        assertThat(component.children()).allMatch(child -> child.color() == null);
+                    }
+                    return component;
+                }));
+                return TestLayout.plainPages(layout, scope).getFirst();
+            }).onAsync(page::on).show(original, viewer);
+        }).when(plain).page(org.mockito.Mockito.eq(viewer), org.mockito.Mockito.any());
+        field.set(menus, plain);
+        try {
+            var target = linkedTarget();
+            menus.openFriends(viewer);
+            steps().settle();
+            assertThat(dialogs.layout(viewer)).isEmpty();
+            String card = dialogs.current(viewer).orElseThrow().buttons().getFirst();
+            assertThat(card).contains("Target", "Online");
+            plainClick(card);
+            plainClick("Favorite");
+            assertThat(friends.menuFriends(viewer.getUniqueId()).getFirst().isFavorite()).isTrue();
+            plainClick(dialogs.current(viewer).orElseThrow().buttons().getFirst());
+            plainClick("Remove friend");
+            steps().answer(false);
+            assertThat(friends.menuFriends(viewer.getUniqueId())).hasSize(1);
+            plainClick("Remove friend");
+            steps().answer(true);
+            assertThat(friends.menuFriends(viewer.getUniqueId())).isEmpty();
+            storeBlock(viewer, target);
+            menus.openBlacklist(viewer);
+            steps().settle();
+            plainClick(dialogs.current(viewer).orElseThrow().buttons().getFirst());
+            plainClick("Unblock");
+            assertThat(friends.menuBlocks(viewer.getUniqueId())).isEmpty();
+            assertThat(dialogs.current(viewer).orElseThrow().body().toString()).contains("Your blacklist is empty");
+        } finally {
+            field.set(menus, original);
+        }
+    }
+
+    private void plainClick(String name) {
+        dialogs.clickName(viewer, name);
+        steps().settle();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"小明", "Abcdefghijklmnopq", "<red>literal"})
+    void offlineCardsKeepUntrustedStoredNamesLiteral(String name) {
+        UUID id = UUID.randomUUID();
+        module.getDataOperator(FriendshipData.class).insert(FriendshipData.create(viewer.getUniqueId(), id, name));
+        module.getDataOperator(BlacklistData.class).insert(BlacklistData.create(viewer.getUniqueId(), id, name));
+        menus.openFriends(viewer);
+        steps().settle();
+        assertThat(steps().layout().targets().toString()).contains(name, id.toString(), "Offline");
+        menus.openBlacklist(viewer);
+        steps().settle();
+        assertThat(steps().layout().targets().toString()).contains(name, id.toString(), "Blocked:");
     }
 
     @Test
-    void requestsButtonBecomesAPaneWhenTheLastRequestIsGone() {
-        assertThat(friends.sendRequest(server.addPlayer("Requester"), viewer)).isTrue();
-        var session = menus.openFriends(viewer);
-        time.advanceTicks(1);
-        assertThat(viewer.getOpenInventory().getTopInventory().getItem(47).getType()).isEqualTo(Material.WRITABLE_BOOK);
-        assertThat(friends.denyRequest(viewer, "Requester")).isTrue();
-        drain();
-
-        assertRequestsClickOnlyShowsThePane(session);
-        assertRequestsClickOnlyShowsThePane(session);
+    void duplicateTeleportActionsMoveAndReportOnce() {
+        var target = linkedTarget();
+        target.teleport(target.getLocation().add(7, 0, 0));
+        open();
+        var key = steps().key("TP");
+        dialogs.clickKey(viewer, key);
+        if (dialogs.layout(viewer).isPresent()) dialogs.clickKey(viewer, key);
+        steps().settle();
+        assertThat(viewer.getLocation()).isEqualTo(target.getLocation());
+        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.success"), string("player", "Target"));
+        assertThat(viewer.nextComponentMessage()).isNull();
     }
 
-    private void assertRequestsClickOnlyShowsThePane(GridSession session) {
-        assertThat(click(47, ClickType.LEFT, InventoryAction.PICKUP_ALL).isCancelled()).isTrue();
-        time.advanceTicks(10);
-        assertThat(session.isOpen()).isTrue();
-        assertThat(viewer.nextComponentMessage()).isNull();
-        assertThat(viewer.getOpenInventory().getTopInventory().getItem(47).getType())
-            .isEqualTo(Material.GRAY_STAINED_GLASS_PANE);
+    @ParameterizedTest
+    @CsvSource({"STAR,true", "STAR,false", "UNBLOCK,true", "UNBLOCK,false", "TP,true", "TP,false"})
+    void retiredViewersCannotCommitActions(String action, boolean death) {
+        var target = linkedTarget();
+        var owner = viewer.getUniqueId();
+        if (action.equals("UNBLOCK")) {
+            storeBlock(viewer, target);
+            menus.openBlacklist(viewer);
+            steps().settle();
+            steps().click("open-");
+        } else open();
+        var key = steps().key(action);
+        if (death) viewer.setHealth(0);
+        else viewer.disconnect();
+        if (dialogs.layout(viewer).isPresent()) dialogs.clickKey(viewer, key);
+        steps().settle();
+        assertThat(friends.menuFriends(owner)).singleElement().matches(row -> !row.isFavorite());
+        assertThat(friends.menuBlocks(owner)).hasSize(action.equals("UNBLOCK") ? 1 : 0);
+        assertThat(friends.canTeleport(owner)).isTrue();
     }
 
     @Test
-    void friendIconKeepsShiftFavoriteRightHintAndShiftRightRemoval() {
-        PlayerMock target = server.addPlayer("Target");
-        assertThat(friends.sendRequest(viewer, target)).isTrue();
-        assertThat(friends.acceptRequest(target, viewer.getName())).isTrue();
-        drain();
-        menus.openFriends(viewer);
-        time.advanceTicks(1);
-        click(0, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        time.advanceTicks(2);
-        assertThat(friends.getFriends(viewer.getUniqueId())).singleElement().satisfies(friend ->
-            assertThat(friend.isFavorite()).isTrue());
-        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.favorite.updated"));
-        click(0, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        time.advanceTicks(2);
-        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.msg.use.command"), string("player", "Target"));
-        assertThat(friends.areFriends(viewer.getUniqueId(), target.getUniqueId())).isTrue();
-        menus.openFriends(viewer);
-        time.advanceTicks(1);
-        click(0, ClickType.SHIFT_RIGHT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
-        time.advanceTicks(2);
-        assertThat(friends.areFriends(viewer.getUniqueId(), target.getUniqueId())).isFalse();
-        assertThat(friends.areFriends(target.getUniqueId(), viewer.getUniqueId())).isFalse();
-        assertThat(viewer.nextComponentMessage()).isNotNull();
-        assertThat(viewer.nextComponentMessage()).isNull();
-    }
-
-    private String pageNumber(GridSession session) {
-        var indicator = session.current().item(GridSlot.ofIndex(49)).orElseThrow();
-        return render(indicator.icon().name());
-    }
-
-    private String render(com.ultikits.ultitools.text.Text text) {
-        return PlainTextComponentSerializer.plainText().serialize(messages.render(text, viewer));
-    }
-
-    private static void assertOfflineHeadProfile(GridSession session, UUID targetUuid) {
-        var profile = menuHeadProfile(session);
-        assertThat(profile.uuid()).isEqualTo(targetUuid);
-        assertThat(profile.name()).isNull();
-    }
-
-    private void assertFriendHeadCustomName(GridSession session, String expected) {
-        var spec = session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon();
-        var customName = itemRenderer.render(spec, viewer).getData(DataComponentTypes.CUSTOM_NAME);
-        assertThat(customName).as("Paper player head custom name for %s", expected).isNotNull();
-        assertThat(PlainTextComponentSerializer.plainText().serialize(customName)).isEqualTo(expected);
-    }
-
-    private void assertBlacklistHeadCustomName(ItemSpec spec, String storedName) {
-        var expected = MiniMessage.miniMessage().deserialize("<!italic><red>✖ <white><player>",
-            Placeholder.unparsed("player", storedName));
-        assertThat(itemRenderer.render(spec, viewer).getData(DataComponentTypes.CUSTOM_NAME)).isEqualTo(expected);
-    }
-
-    private static ResolvableProfile menuHeadProfile(GridSession session) {
-        var head = session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon();
-        assertThat(head.itemType()).isEqualTo(Material.PLAYER_HEAD.getKey());
-        var patch = head.patches().stream().filter(candidate -> candidate.type().equals(DataComponentTypes.PROFILE))
-            .findFirst().orElseThrow();
-        return (ResolvableProfile) ((DataPatch.Assign<?>) patch).value();
+    void nicknameAndFavoriteSurviveRefresh() {
+        var target = linkedTarget();
+        target.setGameMode(org.bukkit.GameMode.ADVENTURE);
+        open();
+        assertThat(steps().layout().lines().toString()).contains("Added:", "World:", "Mode: Adventure");
+        friends.setNickname(viewer.getUniqueId(), "Target", "Buddy");
+        steps().click("STAR");
+        assertThat(steps().layout().targets().toString()).contains("★ Buddy (Target)");
+        open();
+        assertThat(dialogs.current(viewer).orElseThrow().title()).contains("★ Buddy (Target)");
+        steps().click("STAR");
+        assertThat(steps().layout().targets().toString()).contains("Buddy (Target)").doesNotContain("★");
     }
 
     private PlayerMock linkedTarget() {
@@ -716,13 +560,6 @@ class SocialMenusTest {
     private void storeBlock(PlayerMock blocker, PlayerMock blocked) {
         module.getDataOperator(BlacklistData.class).insert(
             BlacklistData.create(blocker.getUniqueId(), blocked.getUniqueId(), blocked.getName()));
-    }
-
-    private InventoryClickEvent click(int slot, ClickType kind, InventoryAction action) {
-        var event = new InventoryClickEvent(viewer.getOpenInventory(), InventoryType.SlotType.CONTAINER,
-            slot, kind, action);
-        server.getPluginManager().callEvent(event);
-        return event;
     }
 
     private void drain() {

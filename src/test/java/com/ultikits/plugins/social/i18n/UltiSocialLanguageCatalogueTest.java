@@ -27,7 +27,7 @@ class UltiSocialLanguageCatalogueTest {
     private static final Pattern SOURCE_LITERAL = Pattern.compile("\"\\{?(social(?:\\.[a-z]+)+)\\}?\"");
     private static final Pattern LEGACY_COLOUR = Pattern.compile("(?i)§|&[0-9a-fk-or](?![a-z])");
     private static final Pattern PARAMETER = Pattern.compile(
-        "(?<!\\\\)<(player|sender|receiver|message|prefix|count|max|world|mode|time|page|total|reason|file|key|seconds|favorite|status|nickname)>");
+        "(?<!\\\\)<(player|sender|receiver|message|prefix|count|max|world|mode|time|page|total|reason|file|key|seconds|favorite|status|nickname|name)>");
 
     @Autowired private Messages messages;
 
@@ -65,7 +65,7 @@ class UltiSocialLanguageCatalogueTest {
         var table = Pattern.compile("(?m)^\\| `(social(?:\\.[a-z]+)+)` \\|")
             .matcher(Files.readString(root.resolve("docs/migration-6x-to-7x.md")))
             .results().map(match -> match.group(1)).toList();
-        assertThat(table).hasSize(95).doesNotHaveDuplicates().contains(RETIRED_WRITE_BACK_KEY);
+        assertThat(table).hasSize(84).doesNotHaveDuplicates().contains(RETIRED_WRITE_BACK_KEY);
         assertThat(english).doesNotContainKey(RETIRED_WRITE_BACK_KEY);
         assertThat(table).filteredOn(key -> !key.equals(RETIRED_WRITE_BACK_KEY)).allMatch(english::containsKey);
         assertThat(english).containsKeys("social.gamemode.survival", "social.gamemode.creative",

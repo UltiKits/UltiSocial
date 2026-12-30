@@ -1,319 +1,356 @@
 package com.ultikits.plugins.social.gui;
 
-import com.ultikits.plugins.social.entity.BlacklistData;
-import com.ultikits.plugins.social.entity.FriendshipData;
-import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.plugins.social.config.ConfigTextDefaults;
+import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.plugins.social.util.Presence;
 import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.annotations.Service;
-import com.ultikits.ultitools.item.ItemSpec;
 import com.ultikits.ultitools.scheduling.Scheduler;
-import com.ultikits.ultitools.scheduling.Ticks;
 import com.ultikits.ultitools.services.TeleportService;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
-import com.ultikits.ultitools.ui.ClickKind;
-import com.ultikits.ultitools.ui.Grid;
-import com.ultikits.ultitools.ui.GridAction;
-import com.ultikits.ultitools.ui.GridClick;
-import com.ultikits.ultitools.ui.GridItem;
-import com.ultikits.ultitools.ui.GridSession;
-import com.ultikits.ultitools.ui.GridSlot;
-import com.ultikits.ultitools.ui.UiService;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.ResolvableProfile;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
-import org.bukkit.Material;
+import com.ultikits.ultitools.ui.*;
+import com.ultikits.ultitools.ui.layout.*;
+import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
+import com.ultikits.ultitools.scheduling.TaskRetiredException;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 
+import java.text.BreakIterator;
 import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
+import java.util.*;
+import java.util.concurrent.*;
+
+import static com.ultikits.ultitools.ui.layout.Node.*;
 
 @Service
 public class SocialMenus {
-    private static final int PAGE_SIZE = 45;
-
+    private static final int SIZE = 8;
+    private static final Style CARD = Style.builder().padding(2)
+        .fill(Theme.DARK.surface()).border(Theme.DARK.border()).borderWidth(1).build();
+    @Autowired private UltiToolsPlugin plugin;
     @Autowired private FriendService friends;
     @Autowired private Messages messages;
     @Autowired private UiService ui;
     @Autowired private Scheduler scheduler;
     @Autowired(required = false) private TeleportService teleportService;
 
-    public GridSession openFriends(Player viewer) {
-        return ui.show(viewer, new FriendList(viewer).grid());
+    private enum Op { OPEN, PAGE, BACK, FRIENDS, REQUESTS, TP, MSG, STAR, REMOVE, UNBLOCK }
+    private record Action(Op op, int page, Entry entry) {
+        Action(Op op, Entry entry) { this(op, 0, entry); }
+    }
+    private record Entry(UUID id, String row, String name, String alias, boolean starred,
+                         boolean blocked, String reason, long time) {
+        String key() { return id + "-" + row; }
+    }
+    private record State(boolean blocks, List<Entry> rows, int page, Entry selected, boolean confirm, Text status) {
+        int pages() { return Math.max(1, Math.ceilDiv(rows.size(), SIZE)); }
+        State select(Entry e, boolean ask) { return new State(blocks, rows, page, e, ask, null); }
     }
 
-    public GridSession openBlacklist(Player viewer) {
-        return ui.show(viewer, new BlockList(viewer).grid());
-    }
+    private final Map<UUID, Object> latest = new ConcurrentHashMap<>();
 
-    private Text message(String key, Arg... args) {
-        return Text.of(messages.key(key), args);
-    }
+    public void openFriends(Player viewer) { open(viewer, false); }
+    public void openBlacklist(Player viewer) { open(viewer, true); }
 
-    private ItemSpec.Builder head(UUID uuid, Player target, Player viewer, Text displayName) {
-        // Bukkit.createProfile(uuid) would return the live profile of an online player.
-        var profile = target != null && target.isOnline()
-            ? ResolvableProfile.resolvableProfile(target.getPlayerProfile())
-            : ResolvableProfile.resolvableProfile().uuid(uuid).build();
-        return ItemSpec.builder(Material.PLAYER_HEAD)
-            .data(DataComponentTypes.PROFILE, profile)
-            .data(DataComponentTypes.CUSTOM_NAME, messages.render(displayName, viewer));
-    }
-
-    private static void set(Grid.Builder grid, int slot, ItemSpec item, GridAction action) {
-        grid.set(GridSlot.ofIndex(slot), action == null ? GridItem.of(item) : GridItem.of(item, action));
-    }
-
-    private static ItemSpec icon(Material material, Text name, Text... lore) {
-        return ItemSpec.builder(material).name(name).lore(List.of(lore)).build();
-    }
-
-    private static String formatTime(long timestamp, String pattern) {
-        return new SimpleDateFormat(pattern).format(new Date(timestamp));
-    }
-
-    private abstract class Menu<Row> {
-        final Player viewer;
-        final Material filler;
-        List<Row> entries;
-        int page;
-
-        Menu(Player viewer, Material filler, List<Row> entries) {
-            this.viewer = viewer;
-            this.filler = filler;
-            this.entries = entries;
-        }
-
-        final Grid grid() {
-            int pages = Math.max(1, Math.ceilDiv(entries.size(), PAGE_SIZE));
-            Grid.Builder grid = Grid.builder(title(), 6);
-            int offset = page * PAGE_SIZE;
-            for (int index = offset; index < Math.min(offset + PAGE_SIZE, entries.size()); index++) {
-                addEntry(grid, index - offset, entries.get(index));
+    private void open(Player viewer, boolean blocks) {
+        var token = new Object();
+        var world = viewer.getWorld().getUID();
+        var owner = viewer.getUniqueId();
+        latest.put(owner, token);
+        scheduler.async().supply(() -> load(owner, blocks, 1, null)).thenAcceptAsync(state -> {
+            if (!valid(viewer, world, token)) {
+                latest.remove(owner, token);
+                return;
             }
-            ItemSpec pane = icon(filler, Text.plain(" "));
-            for (int slot = PAGE_SIZE; slot < 54; slot++) {
-                set(grid, slot, pane, null);
+            UiPage.of(state).<Object>view(s -> view(viewer, s))
+                .onAsync((s, a) -> valid(viewer, world, token)
+                    ? act(viewer, s, a, world, token).exceptionally(error -> {
+                        report(viewer, error);
+                        return UiPage.end();
+                    }) : unavailable(viewer))
+                .show(ui, viewer).result().whenComplete((ignored, error) -> latest.remove(owner, token));
+        }, scheduler.entity(viewer)).whenComplete((ignored, error) -> {
+            if (error != null) {
+                latest.remove(owner, token);
+                report(viewer, error);
             }
-            if (page > 0) {
-                set(grid, 45, icon(Material.ARROW, message("social.gui.prev.page")), click -> movePage(click, -1));
-            }
-            if (page < pages - 1) {
-                set(grid, 53, icon(Material.ARROW, message("social.gui.next.page")), click -> movePage(click, 1));
-            }
-            navigation(grid, message("social.gui.page", Arg.number("page", page + 1), Arg.number("total", pages)));
-            return grid.build();
-        }
-
-        private void movePage(GridClick click, int delta) {
-            int next = page + delta;
-            if (next >= 0 && (delta < 0 || next < Math.ceilDiv(entries.size(), PAGE_SIZE))) {
-                page = next;
-                click.session().update(grid());
-            }
-        }
-
-        final void refresh(GridSession session, List<Row> updated) {
-            entries = updated;
-            page = Math.min(page, Math.max(0, Math.ceilDiv(entries.size(), PAGE_SIZE) - 1));
-            session.update(grid());
-        }
-
-        abstract Text title();
-
-        abstract void addEntry(Grid.Builder grid, int slot, Row entry);
-
-        abstract void navigation(Grid.Builder grid, Text pageNumber);
+        });
     }
 
-    private Text friendTitle(int count) {
-        return ConfigTextDefaults.GUI_TITLE.title(messages, friends.getConfig().getGuiTitle(),
-            count, friends.getConfig().getMaxFriends());
+    private void report(Player viewer, Throwable error) {
+        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        if (cause instanceof TaskRetiredException || cause instanceof RejectedExecutionException) return;
+        plugin.getLogger().error(messages.plain(label("failed")), cause);
+        scheduler.entity(viewer).run(() -> {
+            if (viewer.isOnline()) messages.send(viewer, label("failed"));
+        });
     }
 
-    private final class FriendList extends Menu<FriendshipData> {
-        FriendList(Player viewer) {
-            super(viewer, Material.GRAY_STAINED_GLASS_PANE, friends.getFriends(viewer.getUniqueId()));
-        }
+    private CompletionStage<Optional<State>> unavailable(Player viewer) {
+        if (viewer.isOnline()) messages.send(viewer, label("changed"));
+        return done(null);
+    }
 
-        @Override
-        Text title() {
-            return friendTitle(entries.size());
-        }
+    private boolean valid(Player viewer, UUID world, Object token) {
+        return latest.get(viewer.getUniqueId()) == token && eligible(viewer, world);
+    }
 
-        @Override
-        void addEntry(Grid.Builder grid, int slot, FriendshipData entry) {
-            UUID uuid = UUID.fromString(entry.getFriendUuid());
-            Player target = friends.findOnlineFriend(viewer, uuid);
-            boolean online = target != null;
-            String nickname = entry.getNickname();
-            Component name = Component.text(nickname == null ? entry.getFriendName() : nickname,
-                    online ? NamedTextColor.GREEN : NamedTextColor.GRAY)
-                .decoration(TextDecoration.ITALIC, false);
-            Text marker = entry.isFavorite() ? message("social.gui.favorite.star") : Text.plain("");
-            Text suffix = nickname == null ? Text.plain("")
-                : message("social.gui.nickname", Arg.string("player", entry.getFriendName()));
-            Text displayName = message("social.gui.friend.name", Arg.component("player", name),
-                Arg.text("favorite", marker), Arg.text("nickname", suffix));
-            ItemSpec.Builder item = head(uuid, target, viewer, displayName)
-                .addLore(message(online ? "social.status.online" : "social.status.offline"));
+    private boolean eligible(Player viewer, UUID world) {
+        return viewer.isOnline() && !viewer.isDead()
+            && viewer.getWorld().getUID().equals(world) && viewer.hasPermission("ultisocial.use");
+    }
+
+    private State load(UUID owner, boolean blocks, int page, Text feedback) {
+        var blocked = blocks ? Set.<String>of() : friends.menuBlockedIds(owner);
+        var rows = blocks ? friends.menuBlocks(owner).stream().map(b ->
+            new Entry(UUID.fromString(b.getBlockedUuid()), b.getId(), b.getBlockedName(), null,
+                false, true, b.getReason(), b.getCreatedTime())).toList()
+            : friends.menuFriends(owner).stream().map(f ->
+            new Entry(UUID.fromString(f.getFriendUuid()), f.getId(), f.getFriendName(), f.getNickname(),
+                f.isFavorite(), blocked.contains(f.getFriendUuid()), null, f.getCreatedTime())).toList();
+        return new State(blocks, rows, Math.min(page, Math.max(1, Math.ceilDiv(rows.size(), SIZE))), null, false, feedback);
+    }
+
+    private Text msg(String key, Arg... args) { return Text.of(messages.key(key), args); }
+    private Text label(String key) { return msg("social.gui." + key); }
+    private Text name(Entry e) {
+        var player = Arg.string("player", e.name);
+        return msg("social.gui.friend.name", Arg.string("player", e.alias == null ? e.name : e.alias),
+            Arg.text("favorite", e.starred ? label("favorite.star") : Text.plain("")),
+            Arg.text("nickname", e.alias == null ? Text.plain("") : msg("social.gui.nickname", player)));
+    }
+    private Text date(Entry e, boolean blocks) {
+        String pattern = blocks ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd";
+        return msg(blocks ? "social.gui.blocked.time" : "social.gui.added.time",
+            Arg.string("time", new SimpleDateFormat(pattern).format(new Date(e.time))));
+    }
+
+    private Text panel(Player viewer, Text source) {
+        String value = PlainTextComponentSerializer.plainText().serialize(messages.render(source, viewer));
+        return Text.plain(value.replaceAll("(?i)[&§](?:#[0-9a-f]{6}|[0-9a-fk-orx])", "").replaceAll("\\R+", " "));
+    }
+
+    private Node<Action> button(Player viewer, String key, Op op, Entry e, Tone tone) {
+        return Controls.button(panel(viewer, label(key)), new Action(op, e), tone).key(op + (e == null ? "" : "-" + e.key()));
+    }
+
+    private UiIntent<?> view(Player viewer, State s) {
+        if (s.confirm) return Confirm.builder(panel(viewer, label("remove"))).theme(Theme.DARK)
+            .addBody(panel(viewer, name(s.selected)))
+            .yes(panel(viewer, label("remove"))).yesTone(Tone.DANGER).no(panel(viewer, label("return"))).build();
+        if (s.selected != null) return detail(viewer, s);
+        int count = s.rows.size();
+        var config = friends.getConfig();
+        var title = s.blocks ? msg("social.gui.blocklist.title", Arg.number("count", count))
+            : ConfigTextDefaults.GUI_TITLE.title(messages, config.getGuiTitle(), count, config.getMaxFriends());
+        var plain = Choice.<Action>builder(title).theme(Theme.DARK).columns(1);
+        var cards = new ArrayList<Node<Action>>();
+        for (var e : s.rows.stream().skip((s.page - 1L) * SIZE).limit(SIZE).toList()) {
+            boolean online = !e.blocked && Presence.find(viewer, e.id) != null;
+            Text status = s.blocks ? date(e, true) : msg(online ? "social.status.online" : "social.status.offline");
+            var caption = msg("social.gui.card", Arg.text("name", name(e)), Arg.text("status", status));
+            plain.option(ChoiceOption.builder(new Action(Op.OPEN, e), name(e)).detail(status).tooltip(caption).build());
+            Node<Action> secondary = s.blocks ? Node.<Action>text(panel(viewer, status)).overflow(Overflow.ELLIPSIS)
+                : Badge.of(panel(viewer, status), online ? Tone.SUCCESS : Tone.DEFAULT);
+            cards.add(target(panel(viewer, caption), new Action(Op.OPEN, e), box(CARD, row(3, icon(UiIcon.head(e.id), 16),
+                fill(column(0, Node.<Action>text(panel(viewer, name(e))).overflow(Overflow.ELLIPSIS), secondary)))))
+                .key("open-" + e.key()).hint(caption));
+        }
+        Node<Action> body = cards.isEmpty()
+            ? EmptyState.<Action>builder(s.blocks ? label("blocklist.empty.name") : msg("social.list.empty")).build()
+            : grid(2, 2, cards);
+        var info = s.status != null ? s.status : msg("social.gui.page", Arg.number("page", s.page), Arg.number("total", s.pages()));
+        plain.addBody(info);
+        if (cards.isEmpty()) plain.addBody(s.blocks ? label("blocklist.empty.name") : msg("social.list.empty"));
+        if (s.page > 1) plain.option(new Action(Op.PAGE, s.page - 1, null), label("prev.page"));
+        if (s.page < s.pages()) plain.option(new Action(Op.PAGE, s.page + 1, null), label("next.page"));
+        Node<Action> footer = s.pages() > 1 ? Controls.pages(s.page, s.pages(), p -> new Action(Op.PAGE, p, null)) : null;
+        int pending = s.blocks ? 0 : friends.getPendingRequests(viewer.getUniqueId()).size();
+        if (s.blocks || pending > 0) {
+            plain.option(new Action(s.blocks ? Op.FRIENDS : Op.REQUESTS, null),
+                s.blocks ? label("back") : msg("social.gui.requests", Arg.number("count", pending)));
+            Node<Action> other = s.blocks ? button(viewer, "back", Op.FRIENDS, null, Tone.DEFAULT)
+                : Controls.button(panel(viewer, msg("social.gui.requests", Arg.number("count", pending))), new Action(Op.REQUESTS, null)).key("requests");
+            footer = footer == null ? other : row(2, fill(other), fill(footer));
+        }
+        var layout = Layout.<Action>builder(panel(viewer, title)).theme(Theme.DARK)
+            .root(column(1, Node.<Action>text(panel(viewer, info)).overflow(Overflow.ELLIPSIS), body));
+        if (footer != null) layout.footer(footer);
+        if (!cards.isEmpty() || s.blocks || pending > 0) layout.fallback(plain.build());
+        return layout.build();
+    }
+
+    // Keep the full original in the tooltip and plain dialog, even for an oversized word.
+    private UiComponent<Action> reasonLines(Text reason) {
+        return scope -> {
+            String value = scope.plain(reason);
+            var breaks = BreakIterator.getLineInstance(scope.locale());
+            breaks.setText(value);
+            var lines = new ArrayList<Node<Action>>();
+            int start = 0;
+            for (int end = breaks.next(); end != BreakIterator.DONE; end = breaks.next()) {
+                var candidate = Text.plain(value.substring(start, end).stripTrailing());
+                if (scope.width(candidate, FontSize.BODY, false) <= scope.width()) continue;
+                int last = breaks.preceding(end);
+                breaks.next();
+                if (last <= start) continue;
+                lines.add(Node.<Action>text(Text.plain(value.substring(start, last).strip())).overflow(Overflow.ELLIPSIS));
+                start = last;
+                if (lines.size() == 5) break;
+            }
+            lines.add(Node.<Action>text(Text.plain(value.substring(start).strip())).overflow(Overflow.ELLIPSIS));
+            return column(1, lines);
+        };
+    }
+
+    private Layout<Action> detail(Player viewer, State s) {
+        Entry e = s.selected;
+        var lines = new ArrayList<Node<Action>>();
+        var plain = Choice.<Action>builder(name(e)).theme(Theme.DARK).option(new Action(Op.BACK, e), label("return"));
+        plain.addBody(date(e, s.blocks));
+        lines.add(text(date(e, s.blocks)));
+        var back = button(viewer, "return", Op.BACK, e, Tone.DEFAULT);
+        Node<Action> main;
+        if (s.blocks) {
+            if (e.reason != null && !e.reason.isEmpty()) {
+                Text reason = msg("social.gui.block.reason", Arg.string("reason", e.reason));
+                plain.addBody(reason);
+                Text readable = panel(viewer, reason);
+                lines.add(hover(readable, reason, reasonLines(readable)));
+            }
+            lines.add(text(label("unblock.hint")));
+            plain.addBody(label("unblock.hint")).option(new Action(Op.UNBLOCK, e), label("unblock.action"));
+            main = button(viewer, "unblock.action", Op.UNBLOCK, e, Tone.PRIMARY);
+        } else {
+            Player target = e.blocked ? null : Presence.find(viewer, e.id);
+            Text status = msg(target == null ? "social.status.offline" : "social.status.online");
+            plain.addBody(status);
+            lines.add(Badge.of(panel(viewer, status)));
             if (target != null) {
-                item.addLore(message("social.gui.world", Arg.string("world", target.getWorld().getName())));
-                String mode = "social.gamemode." + target.getGameMode().name().toLowerCase(Locale.ROOT);
-                item.addLore(message("social.gui.mode", Arg.text("mode", message(mode))));
+                Text world = msg("social.gui.world", Arg.string("world", target.getWorld().getName()));
+                lines.add(hover(panel(viewer, world), world, Node.<Action>text(panel(viewer, world)).overflow(Overflow.ELLIPSIS)));
+                Text mode = msg("social.gui.mode", Arg.text("mode", msg("social.gamemode." +
+                    target.getGameMode().name().toLowerCase(Locale.ROOT))));
+                lines.add(text(mode));
+                plain.addBody(world).addBody(mode);
             }
-            item.addLore(message("social.gui.added.time", Arg.string("time", formatTime(entry.getCreatedTime(), "yyyy-MM-dd"))))
-                .addLore(Text.plain(""));
-            if (online && friends.getConfig().isTpToFriendEnabled()) {
-                item.addLore(message("social.gui.click.tp"));
-            }
-            item.addLore(message(online ? "social.gui.click.msg" : "social.gui.click.remove.offline"))
-                .addLore(message(entry.isFavorite() ? "social.gui.click.unfavorite" : "social.gui.click.favorite"))
-                .addLore(message("social.gui.click.remove.shift"));
-            set(grid, slot, item.build(), click -> friendClicked(click, entry, uuid));
-        }
-
-        @Override
-        void navigation(Grid.Builder grid, Text pageNumber) {
-            int requests = friends.getPendingRequests(viewer.getUniqueId()).size();
-            if (requests > 0) {
-                set(grid, 47, icon(Material.WRITABLE_BOOK, message("social.gui.requests", Arg.number("count", requests)),
-                    message("social.gui.click.view")), this::requestsClicked);
-            }
-            set(grid, 49, icon(Material.BOOK, pageNumber), null);
-        }
-
-        private void requestsClicked(GridClick click) {
-            // The last request can expire or be answered while the button is on screen.
-            if (friends.getPendingRequests(viewer.getUniqueId()).isEmpty()) {
-                click.session().update(grid());
-                return;
-            }
-            click.session().close();
-            scheduler.entity(viewer).runLater(Ticks.of(1), () -> viewer.performCommand("friend requests"));
-        }
-
-        private void friendClicked(GridClick click, FriendshipData entry, UUID uuid) {
-            String name = entry.getFriendName();
-            switch (click.kind()) {
-                case SHIFT_LEFT -> {
-                    friends.toggleFavoriteByUuid(viewer.getUniqueId(), uuid);
-                    friends.clearCache(viewer.getUniqueId());
-                    refresh(click.session(), friends.getFriends(viewer.getUniqueId()));
-                    messages.send(viewer, messages.key("social.favorite.updated"));
-                }
-                case LEFT -> teleport(click, uuid, name);
-                case RIGHT -> {
-                    click.session().close();
-                    if (friends.refuseIfBlocked(viewer, uuid, name)) {
-                        return;
-                    }
-                    String key = Presence.find(viewer, uuid) == null ? "social.friend.not.online" : "social.msg.use.command";
-                    messages.send(viewer, messages.key(key), Arg.string("player", name));
-                }
-                case SHIFT_RIGHT -> {
-                    click.session().close();
-                    friends.removeFriendIfPresent(viewer, uuid);
-                }
-                default -> { }
+            lines.add(row(2, fill(button(viewer, e.starred ? "unfavorite" : "favorite.add", Op.STAR, e, Tone.DEFAULT)),
+                fill(button(viewer, "remove", Op.REMOVE, e, Tone.DANGER))));
+            plain.option(new Action(Op.STAR, e), label(e.starred ? "unfavorite" : "favorite.add"))
+                .option(new Action(Op.MSG, e), label("message"))
+                .option(ChoiceOption.builder(new Action(Op.REMOVE, e), label("remove")).tone(Tone.DANGER).build());
+            main = button(viewer, "message", Op.MSG, e, Tone.PRIMARY);
+            if (friends.getConfig().isTpToFriendEnabled()) {
+                plain.option(new Action(Op.TP, e), label("teleport"));
+                main = row(2, fill(main), fill(button(viewer, "teleport", Op.TP, e, Tone.PRIMARY)));
             }
         }
-
-        private void teleport(GridClick click, UUID uuid, String name) {
-            if (friends.refuseIfBlocked(viewer, uuid, name)) {
-                click.session().close();
-                return;
-            }
-            if (Presence.find(viewer, uuid) == null) {
-                messages.send(viewer, messages.key("social.friend.not.online"), Arg.string("player", name));
-                return;
-            }
-            if (!friends.getConfig().isTpToFriendEnabled()) {
-                return;
-            }
-            if (!friends.canTeleport(viewer.getUniqueId())) {
-                messages.send(viewer, messages.key("social.tp.cooldown"),
-                    Arg.number("seconds", friends.getRemainingCooldown(viewer.getUniqueId())));
-                return;
-            }
-            scheduler.entity(viewer).runLater(Ticks.of(1), () -> {
-                if (!friends.canTeleport(viewer.getUniqueId())) {
-                    return;
-                }
-                Player target = Presence.find(viewer, uuid);
-                if (target == null || !target.isOnline()) {
-                    click.session().close();
-                    messages.send(viewer, messages.key("social.friend.not.online"), Arg.string("player", name));
-                    return;
-                }
-                if (!friends.validateTeleportFriendship(viewer, uuid, name)) {
-                    click.session().close();
-                    return;
-                }
-                click.session().close();
-                friends.teleportToFriend(viewer, target, name, teleportService);
-            });
+        if (s.status != null) {
+            lines.add(text(panel(viewer, s.status)));
+            plain.addBody(s.status);
         }
+        return Layout.<Action>builder(panel(viewer, name(e))).theme(Theme.DARK).fallback(plain.build()).root(column(3, lines)).footer(row(2, fill(back), fill(main).weight(2))).build();
     }
 
-    private final class BlockList extends Menu<BlacklistData> {
-        BlockList(Player viewer) {
-            super(viewer, Material.BLACK_STAINED_GLASS_PANE, friends.getBlacklist(viewer.getUniqueId()));
-        }
+    private static CompletionStage<Optional<State>> done(State s) {
+        return CompletableFuture.completedFuture(Optional.ofNullable(s));
+    }
 
-        @Override
-        Text title() {
-            return message("social.gui.blocklist.title", Arg.number("count", entries.size()));
-        }
-
-        @Override
-        void addEntry(Grid.Builder grid, int slot, BlacklistData entry) {
-            String name = entry.getBlockedName();
-            UUID uuid = UUID.fromString(entry.getBlockedUuid());
-            Text displayName = message("social.gui.block.name", Arg.string("player", name));
-            ItemSpec.Builder item = head(uuid, Presence.find(viewer, uuid), viewer, displayName)
-                .addLore(message("social.gui.blocked.time", Arg.string("time", formatTime(entry.getCreatedTime(), "yyyy-MM-dd HH:mm"))));
-            if (entry.getReason() != null && !entry.getReason().isEmpty()) {
-                item.addLore(message("social.gui.block.reason", Arg.string("reason", entry.getReason())));
-            }
-            item.addLore(Text.plain("")).addLore(message("social.gui.click.unblock"))
-                .addLore(message("social.gui.unblock.hint"));
-            set(grid, slot, item.build(), click -> unblock(click, uuid, name));
-        }
-
-        @Override
-        void navigation(Grid.Builder grid, Text pageNumber) {
-            set(grid, 47, icon(Material.BOOK, message("social.gui.back"), message("social.gui.click.back")), click -> {
-                click.session().close();
-                openFriends(viewer);
+    private CompletionStage<Optional<State>> act(Player viewer, State s, Object answer, UUID world, Object token) {
+        UUID owner = viewer.getUniqueId();
+        if (s.confirm && !Boolean.TRUE.equals(answer)) return done(s.select(s.selected, false));
+        Action a = s.confirm ? new Action(Op.REMOVE, s.selected) : (Action) answer;
+        Entry e = a.entry;
+        return switch (a.op) {
+            case OPEN -> s.selected != null ? done(s) : scheduler.async().supply(() -> {
+                State fresh = load(owner, s.blocks, s.page, null);
+                var current = fresh.rows.stream().filter(row -> row.key().equals(e.key())).findFirst();
+                return UiPage.next(fresh.select(current.orElse(null), false));
             });
-            set(grid, 49, icon(Material.PAPER, pageNumber,
-                message("social.gui.blocked.total", Arg.number("count", entries.size()))), null);
-            if (entries.isEmpty()) {
-                set(grid, 22, icon(Material.EMERALD, message("social.gui.blocklist.empty.name"),
-                    message("social.gui.blocklist.empty.hint")), null);
+            case PAGE -> scheduler.async().supply(() -> UiPage.next(load(owner, s.blocks, a.page, null)));
+            case BACK -> scheduler.async().supply(() -> UiPage.next(load(owner, s.blocks, s.page, null)));
+            case FRIENDS -> scheduler.async().supply(() -> UiPage.next(load(owner, false, 1, null)));
+            case REQUESTS -> {
+                if (friends.getPendingRequests(owner).isEmpty()) yield done(new State(false, s.rows, s.page, null, false, msg("social.requests.empty")));
+                scheduler.entity(viewer).runLater(1, () -> {
+                    if (eligible(viewer, world) && !friends.getPendingRequests(owner).isEmpty())
+                        viewer.performCommand("friend requests");
+                    else if (viewer.isOnline()) messages.send(viewer, label("changed"));
+                });
+                yield done(null);
             }
-        }
+            case TP, MSG -> scheduler.entity(viewer).supply(() -> valid(viewer, world, token))
+                .thenCompose(ok -> ok ? scheduler.async().supply(() -> check(owner, e)) : CompletableFuture.completedFuture(null))
+                .thenApplyAsync(result -> {
+                    if (result == null || !valid(viewer, world, token)) return UiPage.end();
+                    return contact(viewer, s, a, result);
+                }, scheduler.entity(viewer));
+            case REMOVE, STAR, UNBLOCK -> {
+                if (a.op == Op.REMOVE && !s.confirm) yield done(s.select(e, true));
+                yield scheduler.serial("social-menu").supply(() -> latest.get(owner) == token
+                    ? change(owner, a) : label("changed"))
+                    .thenComposeAsync(result -> {
+                        if (viewer.isOnline()) messages.send(viewer, result);
+                        if (!valid(viewer, world, token)) return done(null);
+                        return scheduler.async().supply(() -> UiPage.next(load(owner, s.blocks, s.page, result)));
+                    }, scheduler.entity(viewer));
+            }
+        };
+    }
 
-        private void unblock(GridClick click, UUID uuid, String name) {
-            if (click.kind() != ClickKind.LEFT && click.kind() != ClickKind.SHIFT_LEFT) {
-                return;
-            }
-            if (friends.removeFromBlacklist(viewer.getUniqueId(), uuid)) {
-                messages.send(viewer, messages.key("social.player.unblocked"), Arg.string("player", name));
-                friends.clearCache(viewer.getUniqueId());
-                refresh(click.session(), friends.getBlacklist(viewer.getUniqueId()));
-            } else {
-                messages.send(viewer, messages.key("social.unblock.failed"));
+    private enum Access { BLOCKED, MISSING, ALLOWED }
+    private Access check(UUID owner, Entry e) {
+        if (friends.isCurrentlyBlocked(owner, e.id)) return Access.BLOCKED;
+        if (friends.menuFriends(owner).stream().anyMatch(f ->
+                e.row.equals(f.getId()) && e.id.toString().equals(f.getFriendUuid()))) return Access.ALLOWED;
+        friends.clearCache(owner);
+        friends.clearCache(e.id);
+        return Access.MISSING;
+    }
+
+    private Optional<State> contact(Player viewer, State s, Action a, Access access) {
+        var e = a.entry;
+        var config = friends.getConfig();
+        var player = Arg.string("player", e.name);
+        Player target = Presence.find(viewer, e.id);
+        Text feedback;
+        if (access == Access.BLOCKED) feedback = ConfigTextDefaults.BLOCKED_MESSAGE.player(messages, config.getBlockedMessage(), e.name);
+        else if (access == Access.MISSING) feedback = msg("social.not.friend", player);
+        else if (target == null || !target.isOnline()) feedback = msg("social.friend.not.online", player);
+        else if (a.op == Op.MSG) feedback = msg("social.msg.use.command", player);
+        else if (!config.isTpToFriendEnabled()) feedback = msg("social.tp.disabled");
+        else if (!friends.canTeleport(viewer.getUniqueId())) {
+            feedback = msg("social.tp.cooldown", Arg.number("seconds", friends.getRemainingCooldown(viewer.getUniqueId())));
+            messages.send(viewer, feedback);
+            return UiPage.next(new State(false, s.rows, s.page, e, false, feedback));
+        } else {
+            friends.teleportToFriend(viewer, target, e.name, teleportService);
+            return UiPage.end();
+        }
+        messages.send(viewer, feedback);
+        return UiPage.end();
+    }
+
+    private Text change(UUID owner, Action a) {
+        Entry e = a.entry;
+        Text result = label("changed");
+        if (a.op == Op.UNBLOCK) {
+            boolean present = friends.menuBlocks(owner).stream().anyMatch(b ->
+                Objects.equals(e.row, b.getId()) && e.id.toString().equals(b.getBlockedUuid()));
+            result = present && friends.removeFromBlacklist(owner, e.id)
+                ? msg("social.player.unblocked", Arg.string("player", e.name)) : msg("social.unblock.failed");
+        } else {
+            var row = friends.menuFriends(owner).stream().filter(f ->
+                e.row.equals(f.getId()) && e.id.toString().equals(f.getFriendUuid())).findFirst();
+            if (row.isPresent()) {
+                if (a.op == Op.STAR && friends.setMenuFavorite(row.get(), !e.starred)) result = msg("social.favorite.updated");
+                if (a.op == Op.REMOVE && friends.removeFriendByUuid(owner, e.id))
+                    result = ConfigTextDefaults.FRIEND_REMOVED_MESSAGE.player(messages, friends.getConfig().getFriendRemovedMessage(), row.get().getFriendName());
             }
         }
+        friends.clearCache(owner);
+        return result;
     }
 }

@@ -1,4 +1,6 @@
 package com.ultikits.plugins.social;
+import com.ultikits.plugins.social.gui.DialogSteps;
+import com.ultikits.ultitools.testkit.ui.TestDialogs;
 
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.ultikits.plugins.social.config.SocialConfig;
@@ -7,17 +9,12 @@ import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.gui.SocialMenus;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
-import com.ultikits.ultitools.item.ItemRenderer;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
 import com.ultikits.ultitools.testkit.text.MessageAssertions;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
-import com.ultikits.ultitools.ui.GridSession;
-import com.ultikits.ultitools.ui.GridSlot;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,22 +24,15 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryAction;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,9 +62,9 @@ class HiddenFriendTest {
     @Autowired private SocialMenus menus;
     @Autowired private SocialConfig config;
     @Autowired private Messages messages;
-    @Autowired private ItemRenderer itemRenderer;
     private ServerMock server;
     private TestTime time;
+    private TestDialogs dialogs;
     private Plugin hider;
     private PlayerMock viewer;
     private PlayerMock witness;
@@ -84,8 +74,9 @@ class HiddenFriendTest {
     enum Absence { HIDDEN, OFFLINE }
 
     @BeforeEach
-    void threeFriends(ServerMock server) throws ReflectiveOperationException {
+    void threeFriends(ServerMock server, TestDialogs dialogs) throws ReflectiveOperationException {
         this.server = server;
+        this.dialogs = dialogs;
         time = new TestTime(server);
         hider = MockBukkit.createMockPlugin("Hider");
         config.setNotifyFriendOnline(true);
@@ -238,40 +229,30 @@ class HiddenFriendTest {
     @Test
     void friendMenuShowsTheSameHeadAsForAnOfflineFriend() {
         hide();
-        withPaperProfiles(() -> {
-            var hidden = head(menus.openFriends(viewer), viewer);
-            var seen = head(menus.openFriends(witness), witness);
-            friend.disconnect();
-            var offline = head(menus.openFriends(viewer), viewer);
+        var hidden = details(viewer, false);
+        var seen = details(witness, false);
+        friend.disconnect();
+        assertThat(hidden).isEqualTo(details(viewer, false)).contains("Offline").doesNotContain("World:", "Mode:");
+        assertThat(seen).contains("Online", "World: " + friend.getWorld().getName(), "Mode: Adventure");
+    }
 
-            assertThat(hidden).isEqualTo(offline);
-            assertThat(hidden.lore()).startsWith("○ Offline").contains("Right-click: Check availability for private messaging")
-                .noneMatch(line -> line.startsWith("World:") || line.startsWith("Mode:") || line.startsWith("Left-click:"));
-            assertThat(hidden.profile().uuid()).isEqualTo(friend.getUniqueId());
-            assertThat(hidden.profile().name()).isNull();
-            assertThat(seen.lore()).startsWith("● Online", "World: " + friend.getWorld().getName(), "Mode: Adventure")
-                .contains("Left-click: Teleport to friend", "Right-click: Send private message");
-            assertThat(seen.profile().name()).isEqualTo("Friend");
-        });
+    private String details(PlayerMock who, boolean blocks) {
+        if (blocks) menus.openBlacklist(who);
+        else menus.openFriends(who);
+        var steps = new DialogSteps(dialogs, time, who);
+        steps.settle();
+        steps.click("open-" + friend.getUniqueId());
+        return steps.layout().lines().toString();
     }
 
     @Test
     void blacklistMenuShowsTheSameHeadAsForAnOfflinePlayer() {
-        for (var blocker : List.of(viewer, witness)) {
-            assertThat(friends.addToBlacklist(blocker, friend, null)).isTrue();
-        }
+        for (var blocker : List.of(viewer, witness)) assertThat(friends.addToBlacklist(blocker, friend, null)).isTrue();
         hide();
-        withPaperProfiles(() -> {
-            var hidden = head(menus.openBlacklist(viewer), viewer);
-            var seen = head(menus.openBlacklist(witness), witness);
-            friend.disconnect();
-            var offline = head(menus.openBlacklist(viewer), viewer);
-
-            assertThat(hidden).isEqualTo(offline);
-            assertThat(hidden.profile().uuid()).isEqualTo(friend.getUniqueId());
-            assertThat(hidden.profile().name()).isNull();
-            assertThat(seen.profile().name()).isEqualTo("Friend");
-        });
+        var hidden = details(viewer, true);
+        assertThat(details(witness, true)).contains("Blocked:");
+        friend.disconnect();
+        assertThat(hidden).isEqualTo(details(viewer, true));
     }
 
     @ParameterizedTest
@@ -279,34 +260,35 @@ class HiddenFriendTest {
     void menuClicksAnswerAsForAnOfflineFriend(Absence absence) {
         makeAbsent(absence);
         var start = viewer.getLocation();
-        var session = menus.openFriends(viewer);
+        details(viewer, false);
         time.advanceTicks(1);
-        click(viewer, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        time.advanceTicks(3);
+        dialogs.clickKey(viewer, new DialogSteps(dialogs, time, viewer).key("TP"));
+        new DialogSteps(dialogs, time, viewer).settle();
         reply(viewer, "social.friend.not.online", string("player", "Friend"));
-        assertThat(session.isOpen()).isTrue();
+        assertThat(dialogs.current(viewer)).isEmpty();
+        details(viewer, false);
         assertThat(viewer.getLocation()).isEqualTo(start);
         assertThat(friends.canTeleport(viewer.getUniqueId())).isTrue();
 
-        click(viewer, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        time.advanceTicks(2);
+        dialogs.clickKey(viewer, new DialogSteps(dialogs, time, viewer).key("MSG"));
+        new DialogSteps(dialogs, time, viewer).settle();
         reply(viewer, "social.friend.not.online", string("player", "Friend"));
-        assertThat(session.isOpen()).isFalse();
+        assertThat(dialogs.current(viewer)).isEmpty();
         assertThat(viewer.nextComponentMessage()).isNull();
     }
 
     @Test
     void menuClicksWorkForThoseWhoSeeTheFriend() {
         hide();
-        menus.openFriends(witness);
+        details(witness, false);
         time.advanceTicks(1);
-        click(witness, ClickType.RIGHT, InventoryAction.PICKUP_HALF);
-        time.advanceTicks(2);
+        dialogs.clickKey(witness, new DialogSteps(dialogs, time, witness).key("MSG"));
+        new DialogSteps(dialogs, time, viewer).settle();
         reply(witness, "social.msg.use.command", string("player", "Friend"));
-        menus.openFriends(witness);
+        details(witness, false);
         time.advanceTicks(1);
-        click(witness, ClickType.LEFT, InventoryAction.PICKUP_ALL);
-        time.advanceTicks(3);
+        dialogs.clickKey(witness, new DialogSteps(dialogs, time, witness).key("TP"));
+        new DialogSteps(dialogs, time, viewer).settle();
         reply(witness, "social.tp.success", string("player", "Friend"));
         assertThat(witness.getLocation()).isEqualTo(friend.getLocation());
     }
@@ -315,19 +297,19 @@ class HiddenFriendTest {
     @ValueSource(booleans = {true, false})
     void queuedTeleportChecksVisibilityAgain(boolean hideAfterClick) {
         var start = viewer.getLocation();
-        var session = menus.openFriends(viewer);
+        details(viewer, false);
         time.advanceTicks(1);
-        click(viewer, ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        dialogs.clickKey(viewer, new DialogSteps(dialogs, time, viewer).key("TP"));
         time.advanceTicks(1);
         assertThat(viewer.getLocation()).as("the teleport is still queued").isEqualTo(start);
         if (hideAfterClick) {
             hide();
         }
-        time.advanceTicks(3);
+        new DialogSteps(dialogs, time, viewer).settle();
         reply(viewer, hideAfterClick ? "social.friend.not.online" : "social.tp.success", string("player", "Friend"));
         assertThat(viewer.getLocation()).isEqualTo(hideAfterClick ? start : friend.getLocation());
         assertThat(friends.canTeleport(viewer.getUniqueId())).isEqualTo(hideAfterClick);
-        assertThat(session.isOpen()).isFalse();
+        assertThat(dialogs.current(viewer)).isEmpty();
     }
 
     // Notifications
@@ -461,22 +443,6 @@ class HiddenFriendTest {
         return friends.getBlacklist(blocker.getUniqueId()).getFirst().getBlockedName();
     }
 
-    private record Head(Component name, List<String> lore, ResolvableProfile profile) { }
-
-    private Head head(GridSession session, PlayerMock who) {
-        var icon = session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon();
-        ItemStack item = itemRenderer.render(icon, who);
-        return new Head(item.getData(DataComponentTypes.CUSTOM_NAME),
-            icon.lore().stream().map(line -> PlainTextComponentSerializer.plainText()
-                .serialize(messages.render(line, who))).toList(),
-            item.getData(DataComponentTypes.PROFILE));
-    }
-
-    private void click(PlayerMock who, ClickType kind, InventoryAction action) {
-        server.getPluginManager().callEvent(new InventoryClickEvent(who.getOpenInventory(),
-            InventoryType.SlotType.CONTAINER, 0, kind, action));
-    }
-
     private void drainAll() {
         for (var player : List.of(viewer, witness, friend)) {
             while (player.nextComponentMessage() != null) {
@@ -489,17 +455,6 @@ class HiddenFriendTest {
         for (var player : List.of(viewer, witness, friend)) {
             assertThat(player.nextComponentMessage()).as(player.getName()).isNull();
         }
-    }
-
-    /** Paper answers {@code createProfile} for an online player's UUID with that player's own profile. */
-    private void withPaperProfiles(Runnable body) {
-        withServer(call -> {
-            if (call.getMethod().getName().equals("createProfile") && call.getArgument(0) instanceof UUID uuid) {
-                Player online = server.getPlayer(uuid);
-                return online == null ? null : online.getPlayerProfile();
-            }
-            return null;
-        }, body);
     }
 
     private void withServer(String method, Object result, Runnable body) {

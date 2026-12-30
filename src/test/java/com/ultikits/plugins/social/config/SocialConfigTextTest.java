@@ -1,6 +1,8 @@
 package com.ultikits.plugins.social.config;
 
 import com.ultikits.plugins.social.UltiSocial;
+import com.ultikits.plugins.social.gui.DialogSteps;
+import com.ultikits.ultitools.testkit.ui.TestDialogs;
 import com.ultikits.plugins.social.gui.SocialMenus;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -84,7 +86,7 @@ class SocialConfigTextTest {
     }
 
     @Test
-    void legacyEnglishStockFollowsTheChineseRecipientWhileCustomConfigIsUsedLiterally(ServerMock server) throws Exception {
+    void legacyEnglishStockFollowsTheChineseRecipientWhileCustomConfigIsUsedLiterally(ServerMock server, TestDialogs dialogs) throws Exception {
         var yaml = YamlConfiguration.loadConfiguration(file.toFile());
         yaml.set("messages.request_sent", "&aFriend request sent to {PLAYER}!");
         yaml.set("messages.request_received", "&dCustom <red> {PLAYER}");
@@ -100,9 +102,10 @@ class SocialConfigTextTest {
         assertThat(friends.sendRequest(sender, receiver)).isTrue();
         new MessageAssertions(messages).assertMessage(sender, messages.key("social.request.sent"), string("player", "Receiver"));
         assertThat(receiver.nextComponentMessage()).isEqualTo(Component.text("Custom <red> Sender", NamedTextColor.LIGHT_PURPLE));
-        var session = menus.openFriends(receiver);
-        assertThat(messages.render(session.current().title(), receiver))
-            .isEqualTo(Component.text("Viewing 0 / " + config.getMaxFriends(), NamedTextColor.AQUA));
+        receiver.setOp(true);
+        menus.openFriends(receiver);
+        new DialogSteps(dialogs, new com.ultikits.ultitools.testkit.time.TestTime(server), receiver).settle();
+        assertThat(dialogs.current(receiver).orElseThrow().title()).isEqualTo("Viewing 0 / " + config.getMaxFriends());
         var actual = YamlConfiguration.loadConfiguration(file.toFile());
         for (String key : TEXT_PATHS) {
             assertThat(actual.getString(key)).as(key).isEqualTo(yaml.getString(key));

@@ -1,6 +1,6 @@
 # UltiSocial - Minecraft 好友系统插件
 
-[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.8.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
+[![UltiTools-API](https://img.shields.io/badge/UltiTools--API-7.15.0%2B-blue)](https://github.com/UltiKits/UltiTools-Reborn)
 
 UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统插件，提供完整的好友管理、私聊、传送和黑名单功能。
 
@@ -27,7 +27,7 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 
 ## 📦 安装
 
-1. 安装 UltiTools-API 7.8.0 或更高版本（UltiTools-API 7.8.0 or later）。本模块声明 `api-version: 780`，更早的框架会拒绝加载它
+1. 安装 UltiTools-API 7.15.0 或更高版本（UltiTools-API 7.15.0 or later）。本模块声明 `api-version: 71500`，更早的框架会拒绝加载它
 2. 将 `UltiSocial.jar` 放入 `plugins/UltiTools/plugins/` 目录
 3. 重启服务器以加载模块（`/ul reload` 只重新读取配置，不会加载新的模块 jar）
 
@@ -53,19 +53,9 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 
 ### 好友列表 (`/friend`)
 
-- **54格界面**: 45个好友位（玩家头像） + 底部一行导航栏
-- **分页支持**: 自动分页，支持多页浏览
-- **颜色区分**:
-  - 绿色名字 = 在线好友
-  - 灰色名字 = 离线好友
-  - 名字前的黄色 ★ = 收藏的好友
-- **操作方式**:
-  - 左键点击：传送到好友（在线时）
-  - 右键点击：查看私聊指引（好友在线时）或离线提示（好友离线时）
-  - Shift+左键：收藏/取消收藏
-  - Shift+右键：删除好友（无论好友是否在线）
-
-> 服主如果自定义了 `social.gui.click.remove.offline`，请将旧的删除提示改为“右键点击：查看是否可私聊”。
+每页最多 8 人。安装界面资源包后，好友卡片显示头像、在线状态和收藏星标。没有资源包时使用普通对话框，操作相同。
+选择好友查看添加时间、在线好友所在世界和游戏模式。详情页可以传送、查看私聊指引、收藏或取消收藏。删除好友需再次确认，返回时保留原页码。
+有待处理的请求时，选择请求按钮查看列表。
 
 ### 对你隐藏的好友 / Friends hidden from you
 
@@ -73,18 +63,18 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 
 When another plugin hides a friend from a player, that friend is shown and treated as offline for that player; this covers not only vanish plugins but also plugins that hide other players with the same mechanism (`hidePlayer`). If friends still get the online notice of a player who joins hidden, set the plugin that hides them to do so while they join, not afterwards.
 
-### 有拉黑关系的好友 / Friends with a block
+### 旧数据中仍有拉黑关系的好友 / Legacy friendships with a block
 
-拉黑的好友不能再传送过来或发消息，你也不能传送到对方那里或给对方发消息；两人中无论是谁拉黑了对方，效果都一样。这样的好友仍留在 `/friend list` 和好友菜单里，显示为离线，双方也不会收到对方的上线、下线通知。解除拉黑后恢复正常。想彻底解除好友关系，可以用 `/friend remove`，或再执行一次 `/friend block`。传送和私聊时的提示文字是 `config/social.yml` 中的 `messages.blocked`。
+新拉黑会删除双方的好友关系。若旧数据中好友关系与拉黑记录同时存在，被拉黑的好友不能再传送过来或发消息，你也不能传送到对方那里或给对方发消息；两人中无论是谁拉黑了对方，效果都一样。这样的好友仍留在 `/friend list` 和好友菜单里，显示为离线，双方也不会收到对方的上线、下线通知。解除拉黑后恢复正常。想彻底解除好友关系，可以用 `/friend remove`，或再执行一次 `/friend block`。传送和私聊时的提示文字是 `config/social.yml` 中的 `messages.blocked`。
 
-A friend you have blocked can no longer teleport to you or send you messages, and you cannot teleport to them or send them messages either; it makes no difference which of the two blocked the other. Such a friend stays in `/friend list` and in the friend menu, shown as offline, and neither gets the other's online and offline notices. Everything works again after unblocking. To end the friendship, use `/friend remove`, or `/friend block` once more. The reply to teleports and messages is `messages.blocked` in `config/social.yml`.
+Blocking removes the friendship in both directions. For legacy records where both relationships coexist, a friend you have blocked can no longer teleport to you or send you messages, and you cannot teleport to them or send them messages either; it makes no difference which of the two blocked the other. Such a friend stays in `/friend list` and in the friend menu, shown as offline, and neither gets the other's online and offline notices. Everything works again after unblocking. To end the friendship, use `/friend remove`, or `/friend block` once more. The reply to teleports and messages is `messages.blocked` in `config/social.yml`.
 
 ### 黑名单管理 (`/friend blocklist`)
 
 - **独立界面**: 专属黑名单管理 GUI
 - **玩家信息**: 显示玩家头颅、拉黑时间、拉黑原因
-- **快速操作**: 左键点击解除拉黑
-- **页面切换**: 支持与好友列表相互切换
+- **解除拉黑**：打开玩家详情，核对时间和原因后选择解除拉黑。
+- **页面切换**：从黑名单返回好友列表。
 
 ## ⚙️ 配置文件
 
@@ -370,8 +360,7 @@ A renamed player keeps their old name in other players' friend lists and blackli
 
 ### v4.0.0 (2026-12-24)
 
-- 需要 UltiTools-API 7.8.0 或更高版本（`api-version: 780`）
-- 右键点击离线好友不再删除好友，删除统一使用 Shift+右键
+- 此版本使用 UltiTools-API 7.8.0。
 - 拉黑会取消双方待处理的请求，接受请求时会检查拉黑关系
 - 完整内容见 [CHANGELOG.md](CHANGELOG.md)
 

@@ -29,7 +29,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -346,7 +345,7 @@ class FriendCommandTest {
     }
 
     @Test
-    void helpAndMenusDispatchThroughTheRegisteredCommand() {
+    void helpAndMenusDispatchThroughTheRegisteredCommand(com.ultikits.ultitools.testkit.ui.TestDialogs dialogs) {
         run(player, "help");
         for (String suffix : List.of("title", "friend", "list", "add", "accept", "deny", "remove", "tp", "msg",
                 "requests", "block.title", "block.command", "unblock", "blocklist")) {
@@ -354,11 +353,12 @@ class FriendCommandTest {
         }
         assertThat(player.nextComponentMessage()).isNull();
         assertThat(server.dispatchCommand(player, "friend")).isTrue();
-        time.advanceTicks(1);
-        assertThat(player.getOpenInventory().getTopInventory().getItem(49).getType()).isEqualTo(Material.BOOK);
+        var steps = new com.ultikits.plugins.social.gui.DialogSteps(dialogs, time, player);
+        steps.settle();
+        assertThat(dialogs.current(player).orElseThrow().title()).contains("Friend List");
         run(player, "blocklist");
-        time.advanceTicks(1);
-        assertThat(player.getOpenInventory().getTopInventory().getItem(22).getType()).isEqualTo(Material.EMERALD);
+        steps.settle();
+        assertThat(steps.layout().lines()).contains("Your blacklist is empty");
     }
 
     @Test

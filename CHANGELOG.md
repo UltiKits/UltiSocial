@@ -5,6 +5,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+- Requires UltiTools-API 7.15.0 or later (api-version 71500). Replace the module JAR and restart.
+- Friend and blacklist dialogs show eight players per page. Choose a player to see actions, with a separate confirmation for friend removal. Players without the panel pack use plain dialogs.
+- 好友和黑名单改为每页 8 人的对话框。选择玩家后可在详情页操作，删除好友需要再次确认。最低框架版本升至 7.15.0。
+
 ## [4.0.4] - 2026-12-26
 
 Requires UltiTools-API 7.8.0 or later. To update from 4.0.3, replace the module JAR and restart the server.

@@ -3,6 +3,8 @@ package com.ultikits.plugins.social.service;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.ultikits.plugins.social.SocialTestLog;
 import com.ultikits.plugins.social.UltiSocial;
+import com.ultikits.plugins.social.gui.DialogSteps;
+import com.ultikits.ultitools.testkit.ui.TestDialogs;
 import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.gui.SocialMenus;
@@ -12,7 +14,6 @@ import com.ultikits.ultitools.annotations.Autowired;
 import com.ultikits.ultitools.exceptions.DataAccessException;
 import com.ultikits.ultitools.exceptions.ErrorCode;
 import com.ultikits.ultitools.interfaces.DataOperator;
-import com.ultikits.ultitools.item.DataPatch;
 import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.scheduling.TaskContext;
 import com.ultikits.ultitools.testkit.UltiToolsTest;
@@ -20,9 +21,6 @@ import com.ultikits.ultitools.testkit.text.MessageAssertions;
 import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
-import com.ultikits.ultitools.ui.GridSession;
-import com.ultikits.ultitools.ui.GridSlot;
-import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -32,7 +30,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.LockSupport;
 import java.util.logging.Level;
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.junit.jupiter.api.AfterEach;
@@ -71,6 +68,7 @@ class RenamedPlayerTest {
     private final AtomicBoolean usedServerThread = new AtomicBoolean();
     private ServerMock server;
     private TestTime time;
+    private TestDialogs dialogs;
     private PlayerMock owner;
     private DataOperator<FriendshipData> friendRows;
     private DataOperator<BlacklistData> blockRows;
@@ -80,8 +78,9 @@ class RenamedPlayerTest {
     private SocialTestLog log;
 
     @BeforeEach
-    void prepare(ServerMock server) throws Exception {
+    void prepare(ServerMock server, TestDialogs dialogs) throws Exception {
         this.server = server;
+        this.dialogs = dialogs;
         time = new TestTime(server);
         log = new SocialTestLog();
         owner = server.addPlayer("Owner");
@@ -118,9 +117,12 @@ class RenamedPlayerTest {
         var player = join("NewName");
 
         assertThat(suggest("friend msg ")).containsExactly("NewName");
-        var session = menus.openFriends(owner);
-        assertThat(headName(session)).contains("NewName");
-        session.close();
+        menus.openFriends(owner);
+        var steps = new DialogSteps(dialogs, time, owner);
+        steps.settle();
+        assertThat(steps.layout().targets().toString()).contains("NewName");
+        dialogs.close(owner);
+        steps.settle();
         drain(owner);
         drain(player);
         owner.performCommand("friend msg NewName hello");
@@ -143,9 +145,12 @@ class RenamedPlayerTest {
         join("NewName");
 
         assertThat(suggest("friend unblock ")).containsExactly("NewName");
-        var session = menus.openBlacklist(owner);
-        assertThat(headName(session)).contains("NewName");
-        session.close();
+        menus.openBlacklist(owner);
+        var steps = new DialogSteps(dialogs, time, owner);
+        steps.settle();
+        assertThat(steps.layout().targets().toString()).contains("NewName");
+        dialogs.close(owner);
+        steps.settle();
         drain(owner);
         owner.performCommand("friend unblock OldName");
         reply("social.not.in.blocklist", string("player", "OldName"));
@@ -409,12 +414,6 @@ class RenamedPlayerTest {
     private static Object forward(DataOperator<?> rows, InvocationOnMock call) {
         rows.update(call.getArgument(0), call.getArgument(1), call.getArgument(2));
         return null;
-    }
-
-    private static String headName(GridSession session) {
-        var name = session.current().item(GridSlot.ofIndex(0)).orElseThrow().icon().patches().stream()
-            .filter(patch -> patch.type().equals(DataComponentTypes.CUSTOM_NAME)).findFirst().orElseThrow();
-        return PlainTextComponentSerializer.plainText().serialize((Component) ((DataPatch.Assign<?>) name).value());
     }
 
     private List<String> suggest(String input) {
