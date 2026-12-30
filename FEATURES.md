@@ -68,7 +68,7 @@ name (defeated by the `^[[:space:]]*@` line-start anchor). None of the three tra
 this single-root, worktree-free module, but the robust `find` form is used regardless — the same
 command must work unmodified across all 18 repositories.
 
-**GUI page classes** are found in the module’s `gui` package. `SocialMenus` builds both Grid screens with `UiService`:
+**GUI page classes** are found in the module’s `gui` package. `SocialMenus` builds both component pages with `UiService`:
 
 ```bash
 find <repo-root>/src/main/java -path '*/gui/*' -name '*.java' -not -path '*/target/*' | wc -l
@@ -128,27 +128,26 @@ and so is anything the hidden player starts: their request can be listed, accept
 A friendship and a block, in one or both directions, can be stored for the same two players. The friendship is kept, but while there is a
 block neither can use it to reach the other:
 
-- `FriendService#refuseIfBlocked` is the check before an action: `/friend tp`, `/friend msg`, and left-click, right-click and the queued
+- Commands use `FriendService#refuseIfBlocked`. The dialog uses `SocialMenus#check` for messaging and
   teleport in the friend menu. It reads both directions from storage, before the target's presence, and answers with `messages.blocked`.
   If the read fails, the action ends without teleport, message or cooldown.
-- `FriendService#findOnlineFriend` and `FriendService#isBlocked` decide what is shown: `/friend list` and the friend menu show the friend
-  as offline, and the online, offline and world arrival notices are not sent. They use the cached blacklists of online players.
+- Commands use `FriendService#findOnlineFriend`. The menu loads both block directions with `menuBlockedIds` and shows the friend
+  as offline. Online, offline and world arrival notices are also suppressed.
 - `FriendService#getUnblockedFriends` supplies completion of `tp` and `msg`. `remove` completes every friend.
-- Nothing is removed automatically. `/friend remove`, Shift+right in the menu and a repeated `/friend block` end the friendship;
+- Nothing is removed automatically. `/friend remove`, confirmed removal in the menu and a repeated `/friend block` end the friendship;
   unblocking makes it usable again.
 
 ## GUI
 
-Both screens are built by `SocialMenus`. The Grid discards queued button actions when the viewer
-closes the menu before the next UI tick. For example, a queued friend removal then leaves the
-friendship intact and sends no confirmation.
+Both flows use UiPage with a panel and plain dialog fallback. Each page holds up to eight entries.
+The viewer must still be online, alive, in the same world and authorized when acting.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultisocial.gui.block-list | Six-row Grid displaying 45 blocked players per page, with a player head, block time and optional reason. Left or Shift+left unblocks the player and updates the count in the open menu title. The Back button in slot 47 opens the friends menu. The empty state occupies slot 22. Grid defaults let players rearrange their own inventory below the menu, suppress repeated same-slot left-clicks within 250 ms, and ignore icon double-click events | gui | `ultisocial.friend.blocklist` | n/a | n/a | player | brief | SocialMenus#openBlacklist |
-| ultisocial.gui.friend-list | Six-row Grid showing 45 friends per page with a player head, presence, world, game mode, add date and click tips. A friend hidden from the viewer, or with a block in either direction, has the head, colour and tips of an offline friend. Left-click and right-click on a friend with a block close the menu and answer with `messages.blocked`, whether the friend is online or not. An ordinary left-click queues teleport only if enabled and off cooldown; the action checks that the target is online and visible, the stored friendship and both block directions. Rejected teleports leave the sender free to retry as in `ultisocial.friend.tp`. Shift+left changes only the favorite flag, preserving a nickname edited since the menu opened. Nickname edits likewise preserve the stored favorite flag. Right-click shows the private-message hint for online friends or reports that the friend is offline. Only Shift+right removes a friend. With no pending request, slot 47 is an ordinary pane without a click action. Clicking the requests button rechecks the pending requests: if none are left, the menu stays open and the button becomes a pane. Otherwise Grid closes before the pending requests command runs on the following tick. Both screens use the same Grid defaults | gui | `ultisocial.friend.open` | n/a | n/a | player | brief | SocialMenus#openFriends, FriendService#validateTeleportFriendship, FriendService#findOnlineFriend, FriendService#refuseIfBlocked, FriendService#removeFriendIfPresent |
+| ultisocial.gui.block-list | Choose a blocked player by name and block time. Check the optional reason before unblocking. Back returns to the original page. The list also links to friends. | gui | `ultisocial.friend.blocklist` | n/a | n/a | player | brief | SocialMenus#openBlacklist |
+| ultisocial.gui.friend-list | Cards show names, stars and presence. Details include the add date and, for visible online friends, world and mode. Choose messaging guidance, teleport when enabled, change favorite status, or confirm removal. Pending requests are checked again before dispatch. Teleport rechecks visibility, storage, both block directions and cooldown. | gui | `ultisocial.friend.open` | n/a | n/a | player | brief | SocialMenus#openFriends, SocialMenus#contact, SocialMenus#change |
 
-Unblock and favorite clicks target the UUID of the selected head, even when stored names match.
+Unblock and favorite clicks target the UUID of the selected entry, even when stored names match.
 
 When the current page disappears during a refresh, both menus show the last remaining page. An empty list stays on page one.
 
@@ -245,7 +244,7 @@ file keeps it and receives updated guidance naming the new keys. No automatic mi
 | ultisocial.config.social.notifications.friend_world_change.enabled | Enable world arrival notices to visible, unblocked destination friends, excluding login and same-world teleport; live reload supported, old `friend_join_world` stays unused | config | `config/social.yml: notifications.friend_world_change.enabled (default: false)` | n/a | n/a | admin | brief | SocialListener#onPlayerChangedWorld |
 | ultisocial.config.social.request_timeout | Friend request expiry, in seconds (range 10-3600, enforced by `@Range`); checked by the 1-minute scheduled sweep, on `/friend add` in both directions, inline on `/friend accept` (a request past this age is treated as `request_expired` even if the sweep has not yet removed it), and inline on `/friend requests`/`getPendingRequests` (an expired request is filtered out of the view before it is shown) — NOT checked by `/friend deny`, which removes a request by sender name unconditionally whether or not it has expired | config | `config/social.yml: request_timeout (default: 60)` | n/a | n/a | admin | brief | FriendService#cleanupExpiredRequests, FriendService#sendRequest, FriendService#acceptRequest, FriendService#getPendingRequests, FriendRequest#isExpired |
 | ultisocial.config.social.tp_to_friend.cooldown | Per-sender cooldown between successful command or friend-list teleports, in seconds (range 0-3600, enforced by `@Range`) | config | `config/social.yml: tp_to_friend.cooldown (default: 30)` | n/a | n/a | admin | brief | FriendService#canTeleport, FriendService#getRemainingCooldown |
-| ultisocial.config.social.tp_to_friend.enabled | Enable the `/friend tp` command and the friend-list GUI's own left-click teleport action entirely | config | `config/social.yml: tp_to_friend.enabled (default: true)` | n/a | n/a | admin | brief | FriendCommand#teleportToFriend, SocialMenus#openFriends |
+| ultisocial.config.social.tp_to_friend.enabled | Enable the `/friend tp` command and the friend-list GUI's own Teleport action entirely | config | `config/social.yml: tp_to_friend.enabled (default: true)` | n/a | n/a | admin | brief | FriendCommand#teleportToFriend, SocialMenus#openFriends |
 
 ### Reconciliation note (@ConditionalOnConfig)
 

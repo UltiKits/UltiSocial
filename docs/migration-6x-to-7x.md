@@ -4,6 +4,8 @@ Copy only your customized text to the matching `messages/en.yml` or `messages/zh
 
 The existing `config/social.yml` title and message settings still use legacy `&` colors and `{PLAYER}`, `{COUNT}`, and `{MAX}`. Do not convert those settings to MiniMessage. Back up the module directory before upgrading.
 
+Dialogs replace the old inventory click hints. Omit those overrides, the separate blocked total and the empty blacklist hint. Use `social.gui.teleport`, `social.gui.message`, `social.gui.favorite.add`, `social.gui.unfavorite`, `social.gui.remove` and `social.gui.unblock.action` for action labels.
+
 | New key | Old Chinese | Old English |
 | --- | --- | --- |
 | `social.social.enabled` | `UltiSocial 已启用！` | `UltiSocial has been enabled!` |
@@ -40,12 +42,6 @@ The existing `config/social.yml` title and message settings still use legacy `&`
 | `social.auto.unfriend` | `&7（已自动解除好友关系）` | `&7(Friend relationship has been automatically removed)` |
 | `social.gui.friend.list` | `&6好友列表 &7({COUNT}/{MAX})` | `&6Friend List &7({COUNT}/{MAX})` |
 | `social.gui.blocklist.title` | `&4黑名单管理` | `&4Blacklist Management` |
-| `social.gui.click.tp` | `&a左键点击: 传送到好友` | `&aLeft-click: Teleport to friend` |
-| `social.gui.click.msg` | `&b右键点击: 发送私聊` | `&bRight-click: Send private message` |
-| `social.gui.click.favorite` | `&eShift+左键: 收藏好友` | `&eShift+Left-click: Add to favorites` |
-| `social.gui.click.unfavorite` | `&eShift+左键: 取消收藏` | `&eShift+Left-click: Remove from favorites` |
-| `social.gui.click.remove.shift` | `&cShift+右键: 删除好友` | `&cShift+Right-click: Remove friend` |
-| `social.gui.click.unblock` | `&a左键点击: 解除拉黑` | `&aLeft-click: Unblock player` |
 | `social.help.title` | `&6=== 好友系统帮助 ===` | `&6=== Friend System Help ===` |
 | `social.help.friend` | `&e/friend &f- 打开好友列表` | `&e/friend &f- Open friend list` |
 | `social.help.list` | `&e/friend list &f- 列出所有好友` | `&e/friend list &f- List all friends` |
@@ -77,7 +73,6 @@ The existing `config/social.yml` title and message settings still use legacy `&`
 | `social.gui.world` | `&7世界: &f{WORLD}` | `&7World: &f{WORLD}` |
 | `social.gui.mode` | `&7模式: &f{MODE}` | `&7Mode: &f{MODE}` |
 | `social.gui.added.time` | `&7添加时间: &f{TIME}` | `&7Added: &f{TIME}` |
-| `social.gui.click.remove.offline` | `&c右键点击: 删除好友` | `&cRight-click: Remove friend` |
 | `social.gamemode.survival` | `生存模式` | `Survival` |
 | `social.gamemode.creative` | `创造模式` | `Creative` |
 | `social.gamemode.adventure` | `冒险模式` | `Adventure` |
@@ -85,16 +80,12 @@ The existing `config/social.yml` title and message settings still use legacy `&`
 | `social.gui.prev.page` | `&a上一页` | `&aPrevious page` |
 | `social.gui.next.page` | `&a下一页` | `&aNext page` |
 | `social.gui.requests` | `&e待处理的好友请求 ({COUNT})` | `&ePending friend requests ({COUNT})` |
-| `social.gui.click.view` | `&7点击查看` | `&7Click to view` |
 | `social.gui.page` | `&e第 {PAGE} / {TOTAL} 页` | `&ePage {PAGE} / {TOTAL}` |
 | `social.gui.blocked.time` | `&7拉黑时间: &f{TIME}` | `&7Blocked: &f{TIME}` |
 | `social.gui.block.reason` | `&7原因: &f{REASON}` | `&7Reason: &f{REASON}` |
 | `social.gui.unblock.hint` | `&7解除后可重新添加好友` | `&7Once unblocked, they can be added as a friend again` |
 | `social.gui.back` | `&e返回好友列表` | `&eBack to friend list` |
-| `social.gui.click.back` | `&7点击返回` | `&7Click to go back` |
-| `social.gui.blocked.total` | `&7共 {COUNT} 人被拉黑` | `&7Blocked players: {COUNT}` |
 | `social.gui.blocklist.empty.name` | `&a黑名单为空` | `&aYour blacklist is empty` |
-| `social.gui.blocklist.empty.hint` | `&7你没有拉黑任何玩家` | `&7You have not blocked anyone` |
 | `social.log.friend.update.failed` | `更新好友数据失败` | `Failed to update friend data` |
 | `social.log.removed.key.check.failed` | `无法检查 {FILE} 中已移除的配置键；模块将跳过这项检查继续运行。` | `Could not check {FILE} for removed configuration keys; the module continues without that check.` |
 | `social.log.config.default.save.failed` | `已按服务器语言写入 {FILE} 中的标题与消息，但保存失败` | `Could not save {FILE} after writing its title and messages in the server's language` |

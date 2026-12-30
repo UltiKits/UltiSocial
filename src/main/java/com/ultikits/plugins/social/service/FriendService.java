@@ -301,50 +301,10 @@ public class FriendService {
         return true;
     }
 
-    /**
-     * Execute a queued GUI removal by pair identity against current storage, not its old GUI/cache
-     * entry. A previous click may already have removed the pair: that is a silent no-op here, while
-     * the explicit {@link #removeFriend(Player, String)} command retains its not-friend reply.
-     */
-    public void removeFriendIfPresent(Player player, UUID friendUuid) {
-        FriendshipData current = dataOperator.query()
-            .where("player_uuid").eq(player.getUniqueId().toString())
-            .where("friend_uuid").eq(friendUuid.toString())
-            .first();
-        if (current != null) {
-            removeStoredFriend(player, current, current.getFriendName());
-        }
-    }
-
     private void removeStoredFriend(Player player, FriendshipData friendship, String friendName) {
         removeFriendByUuid(player.getUniqueId(), UUID.fromString(friendship.getFriendUuid()));
         messages.send(player, ConfigTextDefaults.FRIEND_REMOVED_MESSAGE.player(
             messages, config.getFriendRemovedMessage(), friendName));
-    }
-
-    /**
-     * Authorize one queued GUI teleport using current stored pair records. The normal list predicates
-     * are cache-backed, so they cannot observe a removal/block committed on another server. This is
-     * an action-time check, not an atomic cross-server revocation guarantee.
-     *
-     * @return true only while the stored friendship exists and neither direction is blocked;
-     *         otherwise sends the existing refusal, drops both players' cached friend and block lists
-     *         so the next list shows the stored state, and returns false without consuming cooldown
-     */
-    public boolean validateTeleportFriendship(Player player, UUID friendUuid, String friendName) {
-        UUID playerUuid = player.getUniqueId();
-        if (refuseIfBlocked(player, friendUuid, friendName)) {
-            return false;
-        }
-        if (!dataOperator.query()
-                .where("player_uuid").eq(playerUuid.toString())
-                .where("friend_uuid").eq(friendUuid.toString())
-                .exists()) {
-            evictPairCaches(playerUuid, friendUuid);
-            messages.send(player, messages.key("social.not.friend"), Arg.string("player", friendName));
-            return false;
-        }
-        return true;
     }
 
     /**
@@ -367,6 +327,19 @@ public class FriendService {
     public Player findOnlineFriend(Player viewer, UUID friendUuid) {
         Player friend = Presence.find(viewer, friendUuid);
         return friend == null || isBlocked(viewer.getUniqueId(), friendUuid) ? null : friend;
+    }
+
+    public Set<String> menuBlockedIds(UUID owner) {
+        Set<String> ids = blacklistDataOperator.query().where("blocked_uuid").eq(owner.toString()).list()
+            .stream().map(BlacklistData::getPlayerUuid).collect(Collectors.toSet());
+        menuBlocks(owner).forEach(row -> ids.add(row.getBlockedUuid()));
+        return ids;
+    }
+
+    public boolean setMenuFavorite(FriendshipData row, boolean value) {
+        if (row.isFavorite() != value) toggleFavorite(UUID.fromString(row.getPlayerUuid()), row);
+        var stored = dataOperator.getById(row.getId());
+        return stored != null && stored.isFavorite() == value;
     }
 
     /** The friends without a block in either direction, for completion. At most three reads, however many friends. */
@@ -392,7 +365,7 @@ public class FriendService {
     }
 
     /** Reads both directions from storage; if there is a block, both players' cached lists are dropped. */
-    private boolean isCurrentlyBlocked(UUID first, UUID second) {
+    public boolean isCurrentlyBlocked(UUID first, UUID second) {
         if (!isCurrentlyBlockedBy(first, second) && !isCurrentlyBlockedBy(second, first)) {
             return false;
         }
@@ -429,6 +402,12 @@ public class FriendService {
     }
 
     private List<FriendshipData> reloadFriends(UUID playerUuid) {
+        var friends = menuFriends(playerUuid);
+        friendCache.put(playerUuid, friends);
+        return friends;
+    }
+
+    public List<FriendshipData> menuFriends(UUID playerUuid) {
         List<FriendshipData> friends = storedFriends(playerUuid);
 
         // Sort by favorite, then by name
@@ -439,7 +418,6 @@ public class FriendService {
             return a.getFriendName().compareToIgnoreCase(b.getFriendName());
         });
 
-        friendCache.put(playerUuid, friends);
         return friends;
     }
     
@@ -491,11 +469,6 @@ public class FriendService {
         if (matches.size() == 1) {
             toggleFavorite(playerUuid, matches.getFirst());
         }
-    }
-
-    public void toggleFavoriteByUuid(UUID playerUuid, UUID friendUuid) {
-        getFriends(playerUuid).stream().filter(friend -> friendUuid.toString().equals(friend.getFriendUuid()))
-            .findFirst().ifPresent(friend -> toggleFavorite(playerUuid, friend));
     }
 
     private void toggleFavorite(UUID playerUuid, FriendshipData friend) {
@@ -801,6 +774,12 @@ public class FriendService {
     }
 
     private List<BlacklistData> reloadBlacklist(UUID playerUuid) {
+        var rows = menuBlocks(playerUuid);
+        blacklistCache.put(playerUuid, rows);
+        return rows;
+    }
+
+    public List<BlacklistData> menuBlocks(UUID playerUuid) {
         List<BlacklistData> blacklist = blacklistDataOperator.query()
             .where("player_uuid").eq(playerUuid.toString())
             .list();
@@ -809,8 +788,6 @@ public class FriendService {
 
         // Sort by time descending
         blacklist.sort((a, b) -> Long.compare(b.getCreatedTime(), a.getCreatedTime()));
-
-        blacklistCache.put(playerUuid, blacklist);
         return blacklist;
     }
 

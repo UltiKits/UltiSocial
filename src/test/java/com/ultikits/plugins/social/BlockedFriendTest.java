@@ -1,4 +1,6 @@
 package com.ultikits.plugins.social;
+import com.ultikits.plugins.social.gui.DialogSteps;
+import com.ultikits.ultitools.testkit.ui.TestDialogs;
 
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.ultikits.plugins.social.config.SocialConfig;
@@ -16,8 +18,6 @@ import com.ultikits.ultitools.testkit.time.TestTime;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
-import com.ultikits.ultitools.ui.GridSession;
-import com.ultikits.ultitools.ui.GridSlot;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,13 +29,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
-import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryAction;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryType;
+
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
@@ -71,6 +67,7 @@ class BlockedFriendTest {
     @Autowired private Messages messages;
     private ServerMock server;
     private TestTime time;
+    private TestDialogs dialogs;
     private Plugin hider;
     private DataOperator<FriendshipData> friendRows;
     private DataOperator<BlacklistData> blockRows;
@@ -83,8 +80,9 @@ class BlockedFriendTest {
     enum Presence { ONLINE, HIDDEN, OFFLINE }
 
     @BeforeEach
-    void threeFriends(ServerMock server) throws Exception {
+    void threeFriends(ServerMock server, TestDialogs dialogs) throws Exception {
         this.server = server;
+        this.dialogs = dialogs;
         time = new TestTime(server);
         hider = MockBukkit.createMockPlugin("Hider");
         config.setNotifyFriendOnline(true);
@@ -178,8 +176,8 @@ class BlockedFriendTest {
         var custom = Component.text("Not with Friend", NamedTextColor.AQUA);
         assertThat(run(viewer, "tp Friend")).containsExactly(custom);
         assertThat(run(viewer, "msg Friend hi")).containsExactly(custom);
-        assertThat(clickFriend(ClickType.LEFT)).containsExactly(custom);
-        assertThat(clickFriend(ClickType.RIGHT)).containsExactly(custom);
+        assertThat(clickFriend(MenuButton.TP)).containsExactly(custom);
+        assertThat(clickFriend(MenuButton.MSG)).containsExactly(custom);
     }
 
     @ParameterizedTest
@@ -206,19 +204,22 @@ class BlockedFriendTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"tp Friend", "msg Friend hi", "LEFT", "RIGHT"})
+    @ValueSource(strings = {"tp Friend", "msg Friend hi", "TP", "MSG"})
     void aFailedReadEndsTheAction(String action) throws Exception {
         var start = viewer.getLocation();
         boolean click = !action.contains(" ");
         if (click) {
             menus.openFriends(viewer);
+            var steps = new DialogSteps(dialogs, time, viewer);
+            steps.settle();
+            steps.click("open-" + friend.getUniqueId());
             time.advanceTicks(1);
         }
         var failing = observe("blacklistDataOperator", blockRows);
         Mockito.doThrow(new DataAccessException(ErrorCode.DATA_OPERATION_FAILED, "test")).when(failing).query();
         List<Component> replies;
         if (click) {
-            click(ClickType.valueOf(action));
+            new DialogSteps(dialogs, time, viewer).click(action);
             time.advanceTicks(3);
             replies = lines(viewer);
         } else {
@@ -247,15 +248,17 @@ class BlockedFriendTest {
     @EnumSource(Blocker.class)
     void menuShowsTheFriendExactlyAsWhenOffline(Blocker blocker) {
         block(blocker);
-        var online = menus.openFriends(viewer);
-        var blockedIcon = online.current().item(GridSlot.ofIndex(0)).orElseThrow().icon();
-        assertThat(lore(online, 0)).startsWith("○ Offline")
-            .contains("Right-click: Check availability for private messaging")
-            .noneMatch(line -> line.startsWith("World:") || line.startsWith("Mode:") || line.startsWith("Left-click:"));
-        assertThat(lore(online, 1)).startsWith("● Online").contains("Left-click: Teleport to friend");
+        var steps = new DialogSteps(dialogs, time, viewer);
+        menus.openFriends(viewer);
+        steps.settle();
+        var cards = steps.layout().targets().toString();
+        assertThat(cards).contains("Friend · ○ Offline", "Witness · ● Online");
+        steps.click("open-" + friend.getUniqueId());
+        assertThat(steps.layout().lines().toString()).doesNotContain("World:", "Mode:");
         friend.disconnect();
-        var offlineIcon = menus.openFriends(viewer).current().item(GridSlot.ofIndex(0)).orElseThrow().icon();
-        assertThat(blockedIcon).isEqualTo(offlineIcon);
+        menus.openFriends(viewer);
+        steps.settle();
+        assertThat(steps.layout().targets().toString()).isEqualTo(cards);
     }
 
     @ParameterizedTest
@@ -264,13 +267,13 @@ class BlockedFriendTest {
         block(blocker);
         become(presence);
         var start = viewer.getLocation();
-        for (var kind : List.of(ClickType.LEFT, ClickType.RIGHT)) {
-            var session = menus.openFriends(viewer);
+        for (var kind : List.of(MenuButton.TP, MenuButton.MSG)) {
+            menus.openFriends(viewer);
             time.advanceTicks(1);
             click(kind);
             time.advanceTicks(3);
             assertThat(lines(viewer)).as(kind.name()).containsExactly(blockedReply());
-            assertThat(session.isOpen()).isFalse();
+            assertThat(dialogs.current(viewer)).isEmpty();
         }
         assertThat(viewer.getLocation()).isEqualTo(start);
         assertThat(friends.canTeleport(viewer.getUniqueId())).isTrue();
@@ -351,7 +354,7 @@ class BlockedFriendTest {
     void removeStillEndsTheFriendshipAndKeepsTheBlock(Blocker blocker, boolean menu) {
         block(blocker);
         assertThat(friendRowsBetween()).isEqualTo(2);
-        var replies = menu ? clickFriend(ClickType.SHIFT_RIGHT) : run(viewer, "remove Friend");
+        var replies = menu ? clickFriend(MenuButton.REMOVE) : run(viewer, "remove Friend");
         assertThat(replies).containsExactly(line(viewer, "social.friend.removed", string("player", "Friend")));
         assertThat(friendRowsBetween()).isZero();
         assertThat(blockRows.getAll()).hasSize(1);
@@ -364,9 +367,9 @@ class BlockedFriendTest {
         run(viewer, "list");
         run(viewer, "tp Friend");
         run(viewer, "msg Friend hi");
-        clickFriend(ClickType.LEFT);
-        clickFriend(ClickType.RIGHT);
-        clickFriend(ClickType.SHIFT_LEFT);
+        clickFriend(MenuButton.TP);
+        clickFriend(MenuButton.MSG);
+        clickFriend(MenuButton.STAR);
         assertThat(friendRowsBetween()).isEqualTo(2);
         assertThat(blockRows.getAll()).hasSize(1);
     }
@@ -389,7 +392,7 @@ class BlockedFriendTest {
     private Map<String, Long> reads() throws Exception {
         var counts = new LinkedHashMap<String, Long>();
         counts.put("list", readsOf(() -> run(viewer, "list")));
-        counts.put("menu", readsOf(() -> menus.openFriends(viewer)));
+        counts.put("menu", readsOf(() -> { menus.openFriends(viewer); new DialogSteps(dialogs, time, viewer).settle(); }));
         counts.put("completion", readsOf(() -> suggest("tp")));
         counts.put("join", readsOf(() -> server.getPluginManager().callEvent(new PlayerJoinEvent(viewer, Component.empty()))));
         counts.put("quit", readsOf(() -> server.getPluginManager().callEvent(
@@ -530,13 +533,8 @@ class BlockedFriendTest {
             Arg.text("status", Text.of(messages.key("social.status." + status))), string("player", name));
     }
 
-    private List<String> lore(GridSession session, int slot) {
-        return session.current().item(GridSlot.ofIndex(slot)).orElseThrow().icon().lore().stream()
-            .map(line -> PlainTextComponentSerializer.plainText().serialize(messages.render(line, viewer))).toList();
-    }
-
     /** Opens the friend menu as Viewer, clicks Friend and returns the replies. */
-    private List<Component> clickFriend(ClickType kind) {
+    private List<Component> clickFriend(MenuButton kind) {
         menus.openFriends(viewer);
         time.advanceTicks(1);
         click(kind);
@@ -544,11 +542,14 @@ class BlockedFriendTest {
         return lines(viewer);
     }
 
-    private void click(ClickType kind) {
-        var action = kind.isShiftClick() ? InventoryAction.MOVE_TO_OTHER_INVENTORY
-            : kind.isLeftClick() ? InventoryAction.PICKUP_ALL : InventoryAction.PICKUP_HALF;
-        server.getPluginManager().callEvent(new InventoryClickEvent(viewer.getOpenInventory(),
-            InventoryType.SlotType.CONTAINER, 0, kind, action));
+    private enum MenuButton { TP, MSG, STAR, REMOVE }
+
+    private void click(MenuButton kind) {
+        var steps = new DialogSteps(dialogs, time, viewer);
+        steps.settle();
+        steps.click("open-" + friend.getUniqueId());
+        steps.click(kind.name());
+        if (kind == MenuButton.REMOVE) steps.answer(true);
     }
 
     private void drainAll() {
