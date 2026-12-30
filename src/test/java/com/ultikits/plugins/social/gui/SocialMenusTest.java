@@ -6,6 +6,9 @@ import com.ultikits.ultitools.testkit.ui.TestLayout;
 import com.ultikits.ultitools.ui.UiPage;
 import com.ultikits.ultitools.ui.UiService;
 import com.ultikits.ultitools.ui.Layout;
+import com.ultikits.ultitools.ui.UiIcon;
+import com.ultikits.ultitools.ui.layout.Node;
+import com.ultikits.ultitools.ui.layout.Theme;
 import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.service.FriendService;
@@ -74,6 +77,61 @@ class SocialMenusTest {
         menus.openFriends(viewer);
         steps().settle();
         steps().click("open-");
+    }
+
+    @Test void storageFailureReportsToPlayerAndLog() throws Exception {
+        var field = FriendService.class.getDeclaredField("dataOperator");
+        field.setAccessible(true);
+        var operator = field.get(friends);
+        var broken = org.mockito.Mockito.mock(com.ultikits.ultitools.interfaces.DataOperator.class);
+        var failure = new com.ultikits.ultitools.exceptions.DataAccessException(
+            com.ultikits.ultitools.exceptions.ErrorCode.DATA_OPERATION_FAILED, "storage-down");
+        org.mockito.Mockito.when(broken.query()).thenThrow(failure);
+        var logged = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var handler = new java.util.logging.Handler() {
+            public void publish(java.util.logging.LogRecord record) {
+                if (record.getThrown() != null) logged.set(record.getThrown());
+            }
+            public void flush() {}
+            public void close() {}
+        };
+        var logger = server.getPluginManager().getPlugin("UltiTools").getLogger();
+        logger.addHandler(handler);
+        field.set(friends, broken);
+        try {
+            menus.openFriends(viewer);
+            steps().settle();
+            assertThat(viewer.nextComponentMessage()).isNotNull();
+            assertThat(logged.get()).isSameAs(failure);
+        } finally {
+            field.set(friends, operator);
+            logger.removeHandler(handler);
+        }
+    }
+
+    @Test void decoratedTextStaysOnThePanelWithoutPageControls() {
+        var row = FriendshipData.create(viewer.getUniqueId(), UUID.randomUUID(), "Friend");
+        row.setNickname("&e&nNice\n&oName§m");
+        module.getDataOperator(FriendshipData.class).insert(row);
+        menus.openFriends(viewer);
+        steps().settle();
+        assertThat(steps().layout().lines().toString()).contains("Nice Name").doesNotContain("&n", "§m", "item.minecraft.", "block.minecraft.");
+        assertThat(steps().layout().targets()).hasSize(1);
+        steps().click("open-");
+        assertThat(dialogs.current(viewer).orElseThrow().title()).contains("Nice Name");
+    }
+
+    @Test void longBlockReasonWrapsAtWordsAndKeepsItsOriginalHint() {
+        String reason = "&nFirst\n" + "blueberries ".repeat(11) + "last";
+        module.getDataOperator(BlacklistData.class).insert(
+            BlacklistData.create(viewer.getUniqueId(), UUID.randomUUID(), "Blocked", reason, 1L));
+        menus.openBlacklist(viewer);
+        steps().settle();
+        steps().click("open-");
+        var lines = steps().layout().lines();
+        assertThat(lines).anyMatch(line -> line.startsWith("blueberries"));
+        assertThat(String.join(" ", lines)).contains("Reason: First " + reason.substring(8)).doesNotContain("&n");
+        assertThat(steps().layout().targets().toString()).contains("&nFirst");
     }
 
     @Test void opensDialog() {
@@ -357,8 +415,32 @@ class SocialMenusTest {
             UiPage<Object, Object> page = call.getArgument(1);
             return UiPage.of(page.initial()).<Object>view(state -> {
                 var intent = page.view(state);
+                assertThat(intent.explicitTheme()).isSameAs(Theme.DARK);
+                var title = messages.render(intent.title(), viewer);
+                assertThat(title.color()).isNull();
+                assertThat(title.children()).allMatch(child -> child.color() == null);
                 if (!(intent instanceof Layout<?> layout)) return intent;
                 var scope = TestLayout.scope(layout, viewer.locale(), t -> messages.render(t, viewer));
+                if (layout.fallback() != null) assertThat(layout.fallback().explicitTheme()).isSameAs(Theme.DARK);
+                if (layout.root() instanceof Node.Flow<?> flow) {
+                    for (var child : flow.children()) {
+                        if (!(child instanceof Node.Grid<?> grid)) continue;
+                        var card = (Node.Box<?>) ((Node.Target<?>) grid.children().getFirst()).child();
+                        assertThat(card.style().fill()).isEqualTo(Theme.DARK.surface());
+                        assertThat(card.style().border()).isEqualTo(Theme.DARK.border());
+                        var icon = (Node.Icon<?>) ((Node.Flow<?>) card.child()).children().getFirst();
+                        assertThat(icon.icon()).isInstanceOf(UiIcon.Head.class);
+                    }
+                }
+                TestLayout.record(layout, TestLayout.scope(layout, viewer.locale(), text -> {
+                    var component = messages.render(text, viewer);
+                    var value = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(component);
+                    if (value.matches("● Online|○ Offline|Back to friend list|Remove friend|Teleport|Favorite|Unblock")) {
+                        assertThat(component.color()).isNull();
+                        assertThat(component.children()).allMatch(child -> child.color() == null);
+                    }
+                    return component;
+                }));
                 return TestLayout.plainPages(layout, scope).getFirst();
             }).onAsync(page::on).show(original, viewer);
         }).when(plain).page(org.mockito.Mockito.eq(viewer), org.mockito.Mockito.any());

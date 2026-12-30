@@ -395,16 +395,12 @@ public class FriendService {
      * Get all friends for a player.
      */
     public List<FriendshipData> getFriends(UUID playerUuid) {
-        if (friendCache.containsKey(playerUuid)) {
-            return friendCache.get(playerUuid);
-        }
-        return reloadFriends(playerUuid);
+        // A menu write can evict this key during a load. Publish before that eviction.
+        return friendCache.computeIfAbsent(playerUuid, this::menuFriends);
     }
 
     private List<FriendshipData> reloadFriends(UUID playerUuid) {
-        var friends = menuFriends(playerUuid);
-        friendCache.put(playerUuid, friends);
-        return friends;
+        return friendCache.compute(playerUuid, (id, previous) -> menuFriends(id));
     }
 
     public List<FriendshipData> menuFriends(UUID playerUuid) {
@@ -767,16 +763,12 @@ public class FriendService {
      * @return List of blocked players
      */
     public List<BlacklistData> getBlacklist(UUID playerUuid) {
-        if (blacklistCache.containsKey(playerUuid)) {
-            return blacklistCache.get(playerUuid);
-        }
-        return reloadBlacklist(playerUuid);
+        // A menu write can evict this key during a load. Publish before that eviction.
+        return blacklistCache.computeIfAbsent(playerUuid, this::menuBlocks);
     }
 
     private List<BlacklistData> reloadBlacklist(UUID playerUuid) {
-        var rows = menuBlocks(playerUuid);
-        blacklistCache.put(playerUuid, rows);
-        return rows;
+        return blacklistCache.compute(playerUuid, (id, previous) -> menuBlocks(id));
     }
 
     public List<BlacklistData> menuBlocks(UUID playerUuid) {

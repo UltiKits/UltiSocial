@@ -84,7 +84,7 @@ reading `FriendCommand.java` (13 mappings) and `SocialConfig.java` (19 entries: 
 This document's command-row count matches the `@CmdMapping` annotation-site count exactly (13
 against 13).
 
-**Reconciliation note — event Kind:** `SocialListener` has five `@EventHandler` methods: `updateNamesOnJoin` and `onPlayerJoin` for a join, `onPlayerQuit` and `clearCacheOnQuit` for a quit, and `onPlayerChangedWorld`. The two quit methods share the `friend-offline-notify` row. Grid handles inventory events and dispatches `SocialMenus` actions.
+**Reconciliation note — event Kind:** `SocialListener` has five `@EventHandler` methods: `updateNamesOnJoin` and `onPlayerJoin` for a join, `onPlayerQuit` and `clearCacheOnQuit` for a quit, and `onPlayerChangedWorld`. The two quit methods share the `friend-offline-notify` row. The dialog page dispatches actions to `SocialMenus`.
 The three lifecycle rows (`reload`, `removed-key-warning`, `legacy-text-defaults`) have no Bukkit
 handler: module enable and reload drive them. There are seven `event` rows in total.
 
@@ -139,7 +139,7 @@ block neither can use it to reach the other:
 
 ## GUI
 
-Both flows use UiPage with a panel and plain dialog fallback. Each page holds up to eight entries.
+Both flows use UiPage with a dark panel and plain dialog fallback. Each page holds up to eight cards. Page controls appear only for multiple pages. Storage failures are logged and reported to online players. Completed actions report their result even after the dialog closes.
 The viewer must still be online, alive, in the same world and authorized when acting.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
@@ -229,7 +229,7 @@ file keeps it and receives updated guidance naming the new keys. No automatic mi
 | ultisocial.config.social.gui_title | The friend list GUI's own title template, `{COUNT}`/`{MAX}` placeholders | config | `config/social.yml: gui_title (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | SocialMenus#friendTitle |
 | ultisocial.config.social.max_friends | Maximum number of friends per player (range 1-500, enforced by `@Range`); checked for the sender on send and both players on acceptance | config | `config/social.yml: max_friends (default: 50)` | n/a | n/a | admin | brief | FriendService#sendRequest, FriendService#acceptRequest |
 | ultisocial.config.social.messages.already_friends | Message shown when the sender tries to friend-request someone already on their friends list | config | `config/social.yml: messages.already_friends (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | FriendService#sendRequest |
-| ultisocial.config.social.messages.blocked | Message shown when a friend request, its acceptance, a teleport to a friend or a private message is refused because either party has blocked the other (bidirectional check), and for a left-click or right-click on such a friend in the friend menu | config | `config/social.yml: messages.blocked (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | FriendService#sendRequest, FriendService#acceptRequest, FriendService#refuseIfBlocked |
+| ultisocial.config.social.messages.blocked | Message shown when a friend request, its acceptance, a teleport to a friend or a private message is refused because either party has blocked the other (bidirectional check), and when choosing Teleport or Messaging for that friend in the dialog | config | `config/social.yml: messages.blocked (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | FriendService#sendRequest, FriendService#acceptRequest, FriendService#refuseIfBlocked |
 | ultisocial.config.social.messages.friend_added | Message shown to BOTH players when a friend request is accepted | config | `config/social.yml: messages.friend_added (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | FriendService#acceptRequest |
 | ultisocial.config.social.messages.friend_offline | Notification sent to online friends when a player disconnects | config | `config/social.yml: messages.friend_offline (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | SocialListener#onPlayerQuit |
 | ultisocial.config.social.messages.friend_online | Notification sent to online friends when a player joins | config | `config/social.yml: messages.friend_online (default: stock text follows the recipient’s language)` | n/a | n/a | admin | brief | SocialListener#onPlayerJoin |
