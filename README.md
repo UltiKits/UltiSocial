@@ -336,6 +336,13 @@ A renamed player keeps their old name in other players' friend lists and blackli
 
 ## 📊 变更日志
 
+### v5.0.0 (2026-12-31)
+
+- 好友列表和黑名单改为对话框，每页最多 8 人，在对话框中删除好友需要再次确认
+- 客户端无法显示对话框时，可用 `/friend list` 查看文字好友列表
+- 需要 UltiTools-API 7.15.0 或更高版本
+- 完整内容见 [CHANGELOG.md](CHANGELOG.md)
+
 ### v4.0.4 (2026-12-26)
 
 - 拉黑的好友不能再传送过来或发消息，反过来也一样；这样的好友仍在列表里，显示为离线，解除拉黑后恢复

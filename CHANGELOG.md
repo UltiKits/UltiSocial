@@ -5,17 +5,45 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.0.0] - 2026-12-31
 
-- Panel translations still use `social.gui.message`, `social.gui.teleport`, `social.gui.back` and `social.status.online` and `social.status.offline`. For compact panel text, customize `friends`, `blocks`, `pending`, `since` and `again` under the same `social.gui.` prefix. Plain dialogs retain their previous keys.
-- 面板沿用私聊、传送、返回好友列表和在线状态的原有翻译。要单独定制面板上的好友列表标题、黑名单标题、申请数、加好友日期和解除拉黑提示，请在 `social.gui.` 下分别设置 `friends`、`blocks`、`pending`、`since` 和 `again`。普通版沿用原有键。
+Requires UltiTools-API 7.15.0 or later (`api-version: 71500`). Stop the server, back up settings and data, replace both the UltiTools and UltiSocial JARs, then start the server. From 4.0.4, keep your module settings and saved data. If you customized translations, update the overrides listed below. If you use an earlier version, including one before 4.0.0, first read the sections newer than your version in this order: [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#200---2026-10-21), [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#300---2026-12-07), [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#400---2026-12-24), [4.0.2](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#402---2026-12-25), [4.0.3](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#403---2026-12-26).
 
-- Friend and blocklist panels now use framed portraits, pixel stars and a cancel-first removal page. Long block reasons have their own page controls.
-- 好友和黑名单面板采用带相框的头像和像素星标。删除好友时先显示取消按钮，长拉黑原因可翻页阅读。
+### Friend and blocklist dialogs
 
-- Requires UltiTools-API 7.15.0 or later (api-version 71500). Replace the module JAR and restart.
-- Friend and blacklist dialogs show eight players per page. Choose a player to see actions, with a separate confirmation for friend removal. Players without the panel pack use plain dialogs.
-- 好友和黑名单改为每页 8 人的对话框。选择玩家后可在详情页操作，删除好友需要再次确认。最低框架版本升至 7.15.0。
+- Dialogs replace the chest menus and their mouse shortcuts. If your client cannot display dialogs, use `/friend list` for a text list of friends. Viewing the blocklist requires dialog support.
+- Each page shows up to eight players. Select a player to see available actions. **Removing a friend through the dialog requires a second confirmation.** Cancel comes first on the confirmation page.
+- Panels show framed portraits and pixel stars. Use the page buttons to read long block reasons.
+
+### Optional resource pack
+
+Once someone opens a panel or a non-form dialog on the server, players may be offered the panel resource pack on subsequent joins. If they decline, they can still use plain dialogs. To disable panels, open `plugins/UltiTools/config.yml` and set `mode` under `dialog-panel` to `"off"`. Add the section if an older configuration lacks it, then run `/ul reload`.
+
+### Custom translations
+
+- Remove overrides for these 12 retired keys from 4.0.4: `social.gui.block.name`, `social.gui.blocked.total`, `social.gui.blocklist.empty.hint`, `social.gui.click.back`, `social.gui.click.favorite`, `social.gui.click.msg`, `social.gui.click.remove.offline`, `social.gui.click.remove.shift`, `social.gui.click.tp`, `social.gui.click.unblock`, `social.gui.click.unfavorite`, `social.gui.click.view`.
+- New keys under `social.gui.` include `teleport`, `message`, `favorite.add`, `unfavorite`, `remove`, `unblock.action`, `cancel` and `return` for buttons, and `card` for player captions.
+- New compact panel keys under the same prefix include `friends` and `blocks` for list titles, `pending` for the request count, `since` for the friendship date and `again` for the unblock hint. The keys `social.gui.back`, `social.status.online` and `social.status.offline` are unchanged.
+
+### 中文升级说明
+
+需要 UltiTools-API 7.15.0 或更高版本（`api-version: 71500`）。先停服并备份配置和数据，再替换 UltiTools 和 UltiSocial 两个 JAR，最后启动服务器。从 4.0.4 升级可保留模块设置和已保存的数据。若自定义过翻译，请按下文更新。从更早版本（包括 4.0.0 以前的版本）升级时，请先按顺序阅读以下比当前版本新的章节：[2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#200---2026-10-21)、[3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#300---2026-12-07)、[4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#400---2026-12-24)、[4.0.2](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#402---2026-12-25)、[4.0.3](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#403---2026-12-26)。
+
+### 好友和黑名单对话框
+
+- 对话框取代了箱子菜单及其鼠标快捷操作。客户端无法显示对话框时，可用 `/friend list` 查看文字好友列表。查看黑名单需要客户端支持对话框。
+- 每页最多显示 8 名玩家，选择玩家后可在详情页操作。**在对话框中删除好友需要再次确认。** 确认页将“取消”放在首位。
+- 面板采用带相框的头像和像素星标。拉黑原因较长时，可用翻页按钮继续阅读。
+
+### 可选材质包
+
+服务器上首次有人打开面板或非表单对话框后，玩家再次进服时可能会收到加载面板材质包的询问。拒绝后仍可使用普通对话框。要关闭面板，请在 `plugins/UltiTools/config.yml` 中将 `dialog-panel` 下的 `mode` 设为 `"off"`。旧配置缺少这一节时请自行添加，改完执行 `/ul reload`。
+
+### 自定义翻译
+
+- 请删除以下 12 个已停用的 4.0.4 翻译键的自定义项：`social.gui.block.name`、`social.gui.blocked.total`、`social.gui.blocklist.empty.hint`、`social.gui.click.back`、`social.gui.click.favorite`、`social.gui.click.msg`、`social.gui.click.remove.offline`、`social.gui.click.remove.shift`、`social.gui.click.tp`、`social.gui.click.unblock`、`social.gui.click.unfavorite`、`social.gui.click.view`。
+- `social.gui.` 下新增的按钮文字键包括 `teleport`、`message`、`favorite.add`、`unfavorite`、`remove`、`unblock.action`、`cancel` 和 `return`，玩家卡片文字用新增的 `card`。
+- 同一前缀下新增的面板短文本键包括好友列表和黑名单标题 `friends`、`blocks`，申请数 `pending`，加好友日期 `since` 和解除拉黑提示 `again`。`social.gui.back`、`social.status.online` 和 `social.status.offline` 保持不变。
 
 ## [4.0.4] - 2026-12-26
 
