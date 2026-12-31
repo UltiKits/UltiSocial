@@ -133,16 +133,18 @@ public class SocialMenus {
 
     private Text panel(Player viewer, Text source) {
         String value = PlainTextComponentSerializer.plainText().serialize(messages.render(source, viewer));
-        return Text.plain(value.replaceAll("(?i)[&§](?:#[0-9a-f]{6}|[0-9a-fk-orx])", "").replaceAll("\\R+", " "));
+        return Text.plain(clean(value));
     }
 
     private record Card(Entry entry, Text name, Text hint, Text status, boolean online) {}
 
-    private Text displayName(Player viewer, Entry e) {
-        return panel(viewer, Text.plain(e.alias == null ? e.name : e.alias + " (" + e.name + ")"));
+    private Text displayName(Entry e) {
+        return Text.plain(e.alias == null ? e.name : clean(e.alias) + " (" + e.name + ")");
     }
 
-    private Text presence(boolean online) { return label(online ? "online" : "offline"); }
+    private Text presence(BuildScope scope, Text status) {
+        return Text.plain(clean(scope.plain(status)).replaceFirst("^[\u25cf\u25cb]\\s*", ""));
+    }
 
     private Layout<Action> view(Player viewer, State s) {
         if (s.confirm) return confirm(viewer, s.selected);
@@ -166,7 +168,7 @@ public class SocialMenus {
             Text status = s.blocks ? date(e, true) : msg(online ? "social.status.online" : "social.status.offline");
             var caption = msg("social.gui.card", Arg.text("name", name(e)), Arg.text("status", status));
             plain.option(ChoiceOption.builder(new Action(Op.OPEN, e), name(e)).detail(status).tooltip(caption).build());
-            cards.add(new Card(e, displayName(viewer, e), caption, s.blocks ? stamp(e) : presence(online), online));
+            cards.add(new Card(e, displayName(e), caption, s.blocks ? stamp(e) : status, online));
         }
         var empty = s.blocks ? label("blocklist.empty.name") : msg("social.list.empty");
         plain.addBody(s.status != null ? s.status : msg("social.gui.page", Arg.number("page", s.page), Arg.number("total", s.pages())));
@@ -193,7 +195,7 @@ public class SocialMenus {
                 p.fit(8, 45, 272, panel(viewer, empty), BODY, MUTED, false);
             }
             for (int i = 0; i < cards.size(); i++) drawCard(p, cards.get(i), i, single, s.blocks);
-            if (s.blocks) p.button(0, h-18, 135, label("backfriends"), QUIET, "FRIENDS", new Action(Op.FRIENDS, null));
+            if (s.blocks) p.button(0, h-18, 135, label("back"), QUIET, "FRIENDS", new Action(Op.FRIENDS, null));
             if (pending > 0) p.button(0, h-18, 157, msg("social.gui.pending", Arg.number("count", pending)),
                 MAIN, "requests", new Action(Op.REQUESTS, null));
             if (s.pages() > 1) pager(p, h-18, s.page, s.pages(), Op.PAGE);
@@ -216,11 +218,14 @@ public class SocialMenus {
             .color(single || card.online || blocks ? WHITE : MUTED).bold(true).overflow(Overflow.ELLIPSIS)));
         if (e.starred) c.star(single ? x + Math.min(width, p.scope.width(card.name, font, true)) + 6 : 128, y);
         int color = card.online ? GREEN : MUTED;
+        Text status = blocks ? card.status : presence(p.scope, card.status);
         if (single) {
-            c.right(262, y, card.status, BODY, color, false);
+            int available = 262 - x - Math.min(width, p.scope.width(card.name, font, true)) - (e.starred ? 18 : 6);
+            int length = Math.clamp(p.scope.width(status, BODY, false), 1, available);
+            c.canvas.at(262-length, y, c.bounded(length, status, BODY, color, false, false));
             c.arrow(273, y+2, true, PINK);
         } else {
-            c.label(x, y+9, card.status, SMALL, color, false);
+            c.canvas.at(x, y+9, c.bounded(109, status, SMALL, color, false, false));
             if (card.online) c.rect(5, y+11, 3, 2, GREEN);
         }
         p.canvas.at(i%2*146, single ? 33 : 32+i/2*27, target(card.name, new Action(Op.OPEN, e), c.canvas.build())
@@ -231,7 +236,7 @@ public class SocialMenus {
         p.pageKey(y, false, label("prev.page"), page > 1 ? new Action(op, page-1, null) : null);
         p.pageKey(y, true, label("next.page"), page < pages ? new Action(op, page+1, null) : null);
         Text count = Text.plain(page + "/" + pages);
-        p.label(235 - p.scope.width(count, SMALL, false)/2, y, count, SMALL, MUTED, false);
+        p.fit(235 - Math.min(48, p.scope.width(count, SMALL, false))/2, y, 48, count, SMALL, MUTED, false);
     }
 
     private Text stamp(Entry e) {
@@ -243,12 +248,12 @@ public class SocialMenus {
         p.portrait(16, 45, e.id);
         var size = p.scope.width(who, TITLE, true) > 123 ? SMALL : TITLE;
         p.fit(34, 45, confirm ? 242 : 123, who, size, WHITE, true);
-        p.label(34, 63, msg("social.gui.since", Arg.string("time",
-            new SimpleDateFormat("yyyy-MM-dd").format(new Date(e.time)))), SMALL, MUTED, false);
+        p.fit(34, 63, 126, p.caption(msg("social.gui.since", Arg.string("time",
+            new SimpleDateFormat("yyyy-MM-dd").format(new Date(e.time))))), SMALL, MUTED, false);
     }
 
     private Layout<Action> confirm(Player viewer, Entry e) {
-        var title = label("removal.ask");
+        var title = panel(viewer, label("removal.ask"));
         var plain = Choice.<Action>builder(label("remove")).theme(Theme.DARK).columns(1)
             .addBody(panel(viewer, name(e))).addBody(label("removal.effect"))
             .option(new Action(Op.CANCEL, e), label("return"))
@@ -257,9 +262,9 @@ public class SocialMenus {
             var p = new CherryPanel<Action>(scope, 288, 108);
             p.header(title, Text.plain(""));
             identity(p, e, Text.plain(e.name), true);
-            p.right(277, scope.width(Text.plain(e.name), TITLE, true) > 123 ? 63 : 45, label("removal.effect"), BODY, RED, false);
+            p.right(277, scope.width(Text.plain(e.name), TITLE, true) > 123 ? 63 : 45, 114, label("removal.effect"), BODY, RED);
             p.button(0, 90, 141, label("cancel"), QUIET, "CANCEL-" + e.key(), new Action(Op.CANCEL, e));
-            p.button(147, 90, 141, panel(viewer, label("remove")), CONFIRM, "confirm-" + e.key(), new Action(Op.APPROVE, e));
+            p.button(147, 90, 141, label("remove"), CONFIRM, "confirm-" + e.key(), new Action(Op.APPROVE, e));
             return p.canvas.build();
         });
     }
@@ -280,22 +285,22 @@ public class SocialMenus {
         boolean tp = friends.getConfig().isTpToFriendEnabled();
         if (tp) plain.option(new Action(Op.TP, e), label("teleport"));
         if (s.status != null) plain.addBody(s.status);
-        return CherryPanel.page(displayName(viewer, e), plain.build(), scope -> {
+        return CherryPanel.page(displayName(e), plain.build(), scope -> {
             var p = new CherryPanel<Action>(scope, 288, 144);
-            p.header(label("profile"), presence(target != null));
-            identity(p, e, displayName(viewer, e), false);
+            p.header(label("profile"), presence(scope, msg(target == null ? "social.status.offline" : "social.status.online")));
+            identity(p, e, displayName(e), false);
             if (target != null) {
-                var text = panel(viewer, world);
-                int width = Math.min(112, scope.width(text, MEDIUM, false));
+                var text = world;
+                int width = Math.clamp(scope.width(text, MEDIUM, false), 1, 112);
                 p.fit(276-width, 45, width, text, MEDIUM, WHITE, false);
-                p.right(276, 63, panel(viewer, mode), BODY, MUTED, false);
+                p.right(276, 63, 112, mode, BODY, MUTED);
             }
             if (s.status != null) p.fit(4, 81, 280, panel(viewer, s.status), SMALL, RED, false);
-            p.button(0, 99, 93, panel(viewer, star), FAVORITE, "STAR-" + e.key(), new Action(Op.STAR, e));
-            p.button(98, 99, 94, label("chat"), QUIET, "MSG-" + e.key(), new Action(Op.MSG, e));
-            p.button(197, 99, 91, panel(viewer, label("remove")), REMOVE, "REMOVE-" + e.key(), new Action(Op.REMOVE, e));
-            p.button(0, 126, 93, panel(viewer, label("return")), QUIET, "BACK-" + e.key(), new Action(Op.BACK, e));
-            if (tp && target != null) p.button(98, 126, 190, label("visit"), MAIN, "TP-" + e.key(), new Action(Op.TP, e));
+            p.button(0, 99, 93, star, FAVORITE, "STAR-" + e.key(), new Action(Op.STAR, e));
+            p.button(98, 99, 94, label("message"), QUIET, "MSG-" + e.key(), new Action(Op.MSG, e));
+            p.button(197, 99, 91, label("remove"), REMOVE, "REMOVE-" + e.key(), new Action(Op.REMOVE, e));
+            p.button(0, 126, 93, label("return"), QUIET, "BACK-" + e.key(), new Action(Op.BACK, e));
+            if (tp && target != null) p.button(98, 126, 190, label("teleport"), MAIN, "TP-" + e.key(), new Action(Op.TP, e));
             return p.canvas.build();
         });
     }
@@ -308,17 +313,17 @@ public class SocialMenus {
         Text reason = provided ? msg("social.gui.block.reason", Arg.string("reason", e.reason)) : label("no.reason");
         if (provided) plain.addBody(reason);
         plain.addBody(label("unblock.hint")).option(new Action(Op.UNBLOCK, e), label("unblock.action"));
-        return CherryPanel.page(displayName(viewer, e), plain.build(), scope -> {
+        return CherryPanel.page(displayName(e), plain.build(), scope -> {
             var p = new CherryPanel<Action>(scope, 288, 153);
             p.header(label("block.details"), stamp(e));
             p.portrait(11, 36, e.id);
-            p.fit(30, 36, 145, displayName(viewer, e), MEDIUM, WHITE, true);
+            p.fit(30, 36, 145, displayName(e), MEDIUM, WHITE, true);
             Text readable = panel(viewer, provided ? Text.plain(e.reason) : reason);
             var lines = wrap(scope, scope.plain(readable));
             int total = Math.max(1, Math.ceilDiv(lines.size(), 5));
             int page = Math.min(s.sheet, total);
             if (total > 1) pager(p, 36, page, total, Op.SHEET);
-            else p.right(281, 36, label("reason"), BODY, MUTED, false);
+            else p.right(281, 36, 100, label("reason"), BODY, MUTED);
             var body = new CherryPanel<Action>(scope, 288, 52);
             body.tile(0, 0, 288, 52, CARD);
             int i = 0;
@@ -326,9 +331,9 @@ public class SocialMenus {
                 body.label(9, 4+i++*(lines.size() <= 3 ? 18 : 9), line, BODY, WHITE, false);
             }
             p.canvas.at(0, 50, hover(readable, reason, body.canvas.build()));
-            p.label(5, 108, label("again"), BODY, MUTED, false);
-            p.button(0, 135, 105, panel(viewer, label("return")), QUIET, "BACK-" + e.key(), new Action(Op.BACK, e));
-            p.button(110, 135, 178, panel(viewer, label("unblock.action")), MAIN, "UNBLOCK-" + e.key(), new Action(Op.UNBLOCK, e));
+            p.fit(5, 108, 278, p.caption(label("again")), BODY, MUTED, false);
+            p.button(0, 135, 105, label("return"), QUIET, "BACK-" + e.key(), new Action(Op.BACK, e));
+            p.button(110, 135, 178, label("unblock.action"), MAIN, "UNBLOCK-" + e.key(), new Action(Op.UNBLOCK, e));
             return p.canvas.build();
         });
     }

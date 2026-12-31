@@ -30,7 +30,7 @@ public final class PanelProbe implements AutoCloseable {
                     var scope = TestLayout.scope(layout, player.locale(), text -> {
                         var component = messages.render(text, player);
                         var value = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(component);
-                        if (value.matches("Online|Offline|Back to friends|Remove friend|Teleport to friend|Favorite|Unblock")) {
+                        if (value.matches("Online|Offline|Messaging|Remove friend|Teleport|Favorite|Unblock")) {
                             assertThat(component.color()).isNull();
                             assertThat(component.children()).allMatch(child -> child.color() == null);
                         }
@@ -42,6 +42,15 @@ public final class PanelProbe implements AutoCloseable {
                     assertThat(title.color()).isNull();
                     assertThat(title.children()).allMatch(child -> child.color() == null);
                     check(layout, scope);
+                    var oversized = TestLayout.scope(layout, player.locale(), text ->
+                        text.getClass() == com.ultikits.ultitools.text.Text.plain("").getClass()
+                            ? messages.render(text, player)
+                            : net.kyori.adventure.text.Component.text("&n&o§mLong\n" + "W".repeat(100)));
+                    var large = TestLayout.record(layout, oversized);
+                    assertThat(large.lines().toString()).doesNotContain("&n", "&o", "§m", "W".repeat(80));
+                    assertThat(large.targets().stream().filter(t -> t.clickable()).map(t -> t.key()).toList())
+                        .isEqualTo(TestLayout.record(layout, scope).targets().stream()
+                            .filter(t -> t.clickable()).map(t -> t.key()).toList());
                     return plain ? TestLayout.plainPages(layout, scope).getFirst() : layout;
                 }).onAsync(page::on).show(original, player);
             }).when(proxy).page(eq(player), any());

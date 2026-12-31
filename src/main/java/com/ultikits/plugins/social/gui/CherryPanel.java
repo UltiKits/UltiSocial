@@ -43,27 +43,44 @@ final class CherryPanel<A> {
         canvas.at(x, y, Node.<A>text(text).size(size).color(color).bold(bold));
     }
 
-    void right(int edge, int y, Text text, FontSize size, int color, boolean bold) {
-        label(edge - scope.width(text, size, bold), y, text, size, color, bold);
+    Text caption(Text source) {
+        return Text.plain(clean(scope.plain(source)));
+    }
+
+    static String clean(String value) {
+        return value.replaceAll("(?i)[&§](?:#[0-9a-f]{6}|[0-9a-fk-orx])", "").replaceAll("\\R+", " ");
+    }
+
+    void right(int edge, int y, int limit, Text source, FontSize size, int color) {
+        Text text = caption(source);
+        int width = Math.clamp(scope.width(text, size, false), 1, limit);
+        fit(edge - width, y, width, text, size, color, false);
     }
 
     @SuppressWarnings("unchecked") // Immutable decoration has no actions.
     void header(Text title, Text info) {
         tile(0, 0, 288, 26, 0x48334e);
+        title = caption(title);
+        info = caption(info);
         int width = scope.width(title, TITLE, true);
-        int end = 281 - scope.width(info, BODY, false);
+        int end = 281 - Math.min(Math.max(122, 250 - width), scope.width(info, BODY, false));
         if (width > 0 && end >= 185 && width <= 80) canvas.at(108, 0, (Node<A>) LANDSCAPE);
         rect(1, 25, 286, 1, PINK);
         rect(1, 24, 38, 1, PINK);
         canvas.at(6, 5, Node.icon(UiIcon.item(Material.CHERRY_SAPLING), 16));
         fit(27, 9, end - 31, title, TITLE, WHITE, true);
-        label(end, 9, info, BODY, PINK, false);
+        fit(end, 9, Math.max(1, 281 - end), info, BODY, PINK, false);
     }
 
     void fit(int x, int y, int width, Text text, FontSize size, int color, boolean bold) {
+        canvas.at(x, y, bounded(width, text, size, color, bold, true));
+    }
+
+    // Cards and buttons already have a target. Never nest a hover target in them.
+    Node<A> bounded(int width, Text text, FontSize size, int color, boolean bold, boolean hover) {
         Node<A> line = Node.<A>text(text).size(size).color(color).bold(bold).overflow(Node.Overflow.ELLIPSIS);
         Node<A> bounded = Node.box(Style.builder().width(width).build(), line);
-        canvas.at(x, y, scope.width(text, size, bold) > width ? Node.hover(text, text, bounded) : bounded);
+        return hover && scope.width(text, size, bold) > width ? Node.hover(text, text, bounded) : bounded;
     }
 
     void portrait(int x, int y, UUID id) {
@@ -95,10 +112,14 @@ final class CherryPanel<A> {
         b.rect(1, 15, w - 2, 1, primary ? 0xb5818f : danger ? 0x44242d : 0x283041);
         int inset = kind == Kind.FAVORITE ? 14 : 0;
         if (inset > 0) b.star(8, 6);
-        FontSize size = scope.width(label, BODY, primary) > w - inset - 6 ? SMALL : BODY;
-        b.label((w + inset - scope.width(label, size, primary)) / 2, 5, label, size,
-            primary ? INK : danger ? 0xffcbc4 : kind == Kind.REMOVE ? RED : WHITE, primary);
-        canvas.at(x, y-5, Node.target(label, action, b.canvas.build()).key(key));
+        Text text = caption(label);
+        int limit = w - inset - 6;
+        FontSize size = scope.width(text, BODY, primary) > limit ? SMALL : BODY;
+        int width = scope.width(text, size, primary);
+        int color = primary ? INK : danger ? 0xffcbc4 : kind == Kind.REMOVE ? RED : WHITE;
+        b.canvas.at((w + inset - Math.min(width, limit)) / 2, 5, bounded(Math.clamp(width, 1, limit), text, size, color, primary, false));
+        var target = Node.target(text, action, b.canvas.build()).key(key);
+        canvas.at(x, y-5, width > limit ? target.hint(label) : target);
     }
 
     void arrow(int x, int y, boolean next, int color) {

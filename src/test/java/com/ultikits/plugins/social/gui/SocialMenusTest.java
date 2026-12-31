@@ -141,7 +141,7 @@ class SocialMenusTest {
             steps().click("pager.PREVIOUS");
             assertThat(steps().layout().lines().toString()).contains("first");
             steps().click("BACK");
-            assertThat(steps().layout().targets()).noneMatch(t -> t.key().startsWith("pager"));
+            assertThat(steps().layout().targets()).noneMatch(t -> t.clickable() && t.key().startsWith("pager"));
         }
     }
 
@@ -323,7 +323,7 @@ class SocialMenusTest {
                 assertThat(steps().layout().targets().stream().filter(t -> t.clickable()).findFirst().orElseThrow().key()).startsWith("CANCEL");
                 steps().answer(true);
             }
-            assertThat(steps().layout().targets().stream().filter(t -> t.key().startsWith("open-"))).hasSize(8);
+            assertThat(steps().layout().targets().stream().filter(t -> t.clickable() && t.key().startsWith("open-"))).hasSize(8);
             assertThat(steps().layout().targets().toString()).doesNotContain(key);
         }
     }
@@ -364,7 +364,7 @@ class SocialMenusTest {
         drain();
         steps().click("requests");
         if (expired) {
-            assertThat(steps().layout().targets().toString()).doesNotContain("requests");
+            assertThat(steps().layout().targets()).noneMatch(t -> "requests".equals(t.key()));
             assertThat(viewer.nextComponentMessage()).isNull();
         } else {
             assertThat(dialogs.current(viewer)).isEmpty();
@@ -383,7 +383,7 @@ class SocialMenusTest {
         if (enabled) friends.setTpCooldown(viewer.getUniqueId());
         try {
             open();
-            assertThat(steps().layout().targets().stream().anyMatch(t -> t.name().equals("Teleport to friend"))).isEqualTo(enabled);
+            assertThat(steps().layout().targets().stream().anyMatch(t -> t.name().equals("Teleport"))).isEqualTo(enabled);
             if (enabled) {
                 steps().click("TP");
                 new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.cooldown"), number("seconds", 30));
