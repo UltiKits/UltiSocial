@@ -254,7 +254,7 @@ class BlockedFriendTest {
         var cards = steps.layout().targets().toString();
         assertThat(cards).contains("Friend · ○ Offline", "Witness · ● Online");
         steps.click("open-" + friend.getUniqueId());
-        assertThat(steps.layout().lines().toString()).doesNotContain("World:", "Mode:");
+        assertThat(steps.layout().lines().toString()).doesNotContain(friend.getWorld().getName(), "Survival");
         friend.disconnect();
         menus.openFriends(viewer);
         steps.settle();
@@ -548,6 +548,11 @@ class BlockedFriendTest {
         var steps = new DialogSteps(dialogs, time, viewer);
         steps.settle();
         steps.click("open-" + friend.getUniqueId());
+        if (kind == MenuButton.TP) {
+            assertThat(steps.layout().targets()).noneMatch(t -> t.key().startsWith("TP"));
+            steps.plainTeleport(menus, messages);
+            return;
+        }
         steps.click(kind.name());
         if (kind == MenuButton.REMOVE) steps.answer(true);
     }

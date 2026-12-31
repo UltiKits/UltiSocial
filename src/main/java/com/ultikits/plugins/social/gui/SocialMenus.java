@@ -23,12 +23,13 @@ import java.util.*;
 import java.util.concurrent.*;
 
 import static com.ultikits.ultitools.ui.layout.Node.*;
+import static com.ultikits.ultitools.ui.layout.FontSize.*;
+import static com.ultikits.plugins.social.gui.CherryPanel.*;
+import static com.ultikits.plugins.social.gui.CherryPanel.Kind.*;
 
 @Service
 public class SocialMenus {
     private static final int SIZE = 8;
-    private static final Style CARD = Style.builder().padding(2)
-        .fill(Theme.DARK.surface()).border(Theme.DARK.border()).borderWidth(1).build();
     @Autowired private UltiToolsPlugin plugin;
     @Autowired private FriendService friends;
     @Autowired private Messages messages;
@@ -36,7 +37,7 @@ public class SocialMenus {
     @Autowired private Scheduler scheduler;
     @Autowired(required = false) private TeleportService teleportService;
 
-    private enum Op { OPEN, PAGE, BACK, FRIENDS, REQUESTS, TP, MSG, STAR, REMOVE, UNBLOCK }
+    private enum Op { OPEN, CANCEL, APPROVE, SHEET, PAGE, BACK, FRIENDS, REQUESTS, TP, MSG, STAR, REMOVE, UNBLOCK }
     private record Action(Op op, int page, Entry entry) {
         Action(Op op, Entry entry) { this(op, 0, entry); }
     }
@@ -44,7 +45,10 @@ public class SocialMenus {
                          boolean blocked, String reason, long time) {
         String key() { return id + "-" + row; }
     }
-    private record State(boolean blocks, List<Entry> rows, int page, Entry selected, boolean confirm, Text status) {
+    private record State(boolean blocks, List<Entry> rows, int page, Entry selected, boolean confirm, Text status, int sheet) {
+        State(boolean blocks, List<Entry> rows, int page, Entry selected, boolean confirm, Text status) {
+            this(blocks, rows, page, selected, confirm, status, 1);
+        }
         int pages() { return Math.max(1, Math.ceilDiv(rows.size(), SIZE)); }
         State select(Entry e, boolean ask) { return new State(blocks, rows, page, e, ask, null); }
     }
@@ -64,7 +68,7 @@ public class SocialMenus {
                 latest.remove(owner, token);
                 return;
             }
-            UiPage.of(state).<Object>view(s -> view(viewer, s))
+            UiPage.of(state).<Action>view(s -> view(viewer, s))
                 .onAsync((s, a) -> valid(viewer, world, token)
                     ? act(viewer, s, a, world, token).exceptionally(error -> {
                         report(viewer, error);
@@ -129,141 +133,249 @@ public class SocialMenus {
 
     private Text panel(Player viewer, Text source) {
         String value = PlainTextComponentSerializer.plainText().serialize(messages.render(source, viewer));
-        return Text.plain(value.replaceAll("(?i)[&§](?:#[0-9a-f]{6}|[0-9a-fk-orx])", "").replaceAll("\\R+", " "));
+        return Text.plain(clean(value));
     }
 
-    private Node<Action> button(Player viewer, String key, Op op, Entry e, Tone tone) {
-        return Controls.button(panel(viewer, label(key)), new Action(op, e), tone).key(op + (e == null ? "" : "-" + e.key()));
+    private record Card(Entry entry, Text name, Text hint, Text status, boolean online) {}
+
+    private Text displayName(Entry e) {
+        return Text.plain(e.alias == null ? e.name : clean(e.alias) + " (" + e.name + ")");
     }
 
-    private UiIntent<?> view(Player viewer, State s) {
-        if (s.confirm) return Confirm.builder(panel(viewer, label("remove"))).theme(Theme.DARK)
-            .addBody(panel(viewer, name(s.selected)))
-            .yes(panel(viewer, label("remove"))).yesTone(Tone.DANGER).no(panel(viewer, label("return"))).build();
-        if (s.selected != null) return detail(viewer, s);
+    private Text presence(BuildScope scope, Text status) {
+        return Text.plain(clean(scope.plain(status)).replaceFirst("^[\u25cf\u25cb]\\s*", ""));
+    }
+
+    private Layout<Action> view(Player viewer, State s) {
+        if (s.confirm) return confirm(viewer, s.selected);
+        if (s.selected != null) return s.blocks ? block(viewer, s) : profile(viewer, s);
         int count = s.rows.size();
         var config = friends.getConfig();
         var title = s.blocks ? msg("social.gui.blocklist.title", Arg.number("count", count))
             : ConfigTextDefaults.GUI_TITLE.title(messages, config.getGuiTitle(), count, config.getMaxFriends());
+        var heading = s.blocks ? label("blocks") : ConfigTextDefaults.GUI_TITLE.isBuiltIn(config.getGuiTitle())
+            ? msg("social.gui.friends", Arg.number("count", count), Arg.number("max", config.getMaxFriends())) : panel(viewer, title);
         var plain = Choice.<Action>builder(title).theme(Theme.DARK).columns(1);
-        var cards = new ArrayList<Node<Action>>();
+        var cards = new ArrayList<Card>();
+        var visible = new HashSet<UUID>();
+        if (!s.blocks) {
+            for (var e : s.rows) {
+                if (!e.blocked && Presence.find(viewer, e.id) != null) visible.add(e.id);
+            }
+        }
         for (var e : s.rows.stream().skip((s.page - 1L) * SIZE).limit(SIZE).toList()) {
-            boolean online = !e.blocked && Presence.find(viewer, e.id) != null;
+            boolean online = visible.contains(e.id);
             Text status = s.blocks ? date(e, true) : msg(online ? "social.status.online" : "social.status.offline");
             var caption = msg("social.gui.card", Arg.text("name", name(e)), Arg.text("status", status));
             plain.option(ChoiceOption.builder(new Action(Op.OPEN, e), name(e)).detail(status).tooltip(caption).build());
-            Node<Action> secondary = s.blocks ? Node.<Action>text(panel(viewer, status)).overflow(Overflow.ELLIPSIS)
-                : Badge.of(panel(viewer, status), online ? Tone.SUCCESS : Tone.DEFAULT);
-            cards.add(target(panel(viewer, caption), new Action(Op.OPEN, e), box(CARD, row(3, icon(UiIcon.head(e.id), 16),
-                fill(column(0, Node.<Action>text(panel(viewer, name(e))).overflow(Overflow.ELLIPSIS), secondary)))))
-                .key("open-" + e.key()).hint(caption));
+            cards.add(new Card(e, displayName(e), caption, s.blocks ? stamp(e) : status, online));
         }
-        Node<Action> body = cards.isEmpty()
-            ? EmptyState.<Action>builder(s.blocks ? label("blocklist.empty.name") : msg("social.list.empty")).build()
-            : grid(2, 2, cards);
-        var info = s.status != null ? s.status : msg("social.gui.page", Arg.number("page", s.page), Arg.number("total", s.pages()));
-        plain.addBody(info);
-        if (cards.isEmpty()) plain.addBody(s.blocks ? label("blocklist.empty.name") : msg("social.list.empty"));
+        var empty = s.blocks ? label("blocklist.empty.name") : msg("social.list.empty");
+        plain.addBody(s.status != null ? s.status : msg("social.gui.page", Arg.number("page", s.page), Arg.number("total", s.pages())));
+        if (cards.isEmpty()) plain.addBody(empty);
         if (s.page > 1) plain.option(new Action(Op.PAGE, s.page - 1, null), label("prev.page"));
         if (s.page < s.pages()) plain.option(new Action(Op.PAGE, s.page + 1, null), label("next.page"));
-        Node<Action> footer = s.pages() > 1 ? Controls.pages(s.page, s.pages(), p -> new Action(Op.PAGE, p, null)) : null;
         int pending = s.blocks ? 0 : friends.getPendingRequests(viewer.getUniqueId()).size();
-        if (s.blocks || pending > 0) {
-            plain.option(new Action(s.blocks ? Op.FRIENDS : Op.REQUESTS, null),
-                s.blocks ? label("back") : msg("social.gui.requests", Arg.number("count", pending)));
-            Node<Action> other = s.blocks ? button(viewer, "back", Op.FRIENDS, null, Tone.DEFAULT)
-                : Controls.button(panel(viewer, msg("social.gui.requests", Arg.number("count", pending))), new Action(Op.REQUESTS, null)).key("requests");
-            footer = footer == null ? other : row(2, fill(other), fill(footer));
-        }
-        var layout = Layout.<Action>builder(panel(viewer, title)).theme(Theme.DARK)
-            .root(column(1, Node.<Action>text(panel(viewer, info)).overflow(Overflow.ELLIPSIS), body));
-        if (footer != null) layout.footer(footer);
-        if (!cards.isEmpty() || s.blocks || pending > 0) layout.fallback(plain.build());
-        return layout.build();
+        if (s.blocks || pending > 0) plain.option(new Action(s.blocks ? Op.FRIENDS : Op.REQUESTS, null),
+            s.blocks ? label("back") : msg("social.gui.requests", Arg.number("count", pending)));
+        var stats = msg(s.blocks ? "social.gui.block.count" : "social.gui.onlinecount",
+            Arg.number("count", s.blocks ? count : visible.size()));
+        var info = s.status == null ? stats : panel(viewer, s.status);
+        var fallback = cards.isEmpty() && !s.blocks && pending == 0 ? null : plain.build();
+        return CherryPanel.page(panel(viewer, title), fallback, scope -> {
+            boolean single = cards.size() == 1;
+            boolean footer = s.blocks || pending > 0 || s.pages() > 1;
+            int h = cards.size() <= 1 ? footer ? 108 : 90 : cards.size() <= 6 ? 144 : 162;
+            var p = new CherryPanel<Action>(scope, 288, h);
+            boolean longResult = scope.width(info, BODY, false) + scope.width(heading, TITLE, true) > 248 && s.status != null;
+            p.header(longResult ? Text.plain("") : heading, longResult ? Text.plain("") : info);
+            if (longResult) p.fit(27, 9, 254, info, SMALL, WHITE, false);
+            if (cards.isEmpty()) {
+                p.tile(0, 33, 288, 40, CARD);
+                p.fit(8, 45, 272, panel(viewer, empty), BODY, MUTED, false);
+            }
+            for (int i = 0; i < cards.size(); i++) drawCard(p, cards.get(i), i, single, s.blocks);
+            if (s.blocks) p.button(0, h-18, 135, label("back"), QUIET, "FRIENDS", new Action(Op.FRIENDS, null));
+            if (pending > 0) p.button(0, h-18, 157, msg("social.gui.pending", Arg.number("count", pending)),
+                MAIN, "requests", new Action(Op.REQUESTS, null));
+            if (s.pages() > 1) pager(p, h-18, s.page, s.pages(), Op.PAGE);
+            return p.canvas.build();
+        });
     }
 
-    // Keep the full original in the tooltip and plain dialog, even for an oversized word.
-    private UiComponent<Action> reasonLines(Text reason) {
-        return scope -> {
-            String value = scope.plain(reason);
-            var breaks = BreakIterator.getLineInstance(scope.locale());
-            breaks.setText(value);
-            var lines = new ArrayList<Node<Action>>();
-            int start = 0;
-            for (int end = breaks.next(); end != BreakIterator.DONE; end = breaks.next()) {
-                var candidate = Text.plain(value.substring(start, end).stripTrailing());
-                if (scope.width(candidate, FontSize.BODY, false) <= scope.width()) continue;
-                int last = breaks.preceding(end);
-                breaks.next();
-                if (last <= start) continue;
-                lines.add(Node.<Action>text(Text.plain(value.substring(start, last).strip())).overflow(Overflow.ELLIPSIS));
-                start = last;
-                if (lines.size() == 5) break;
-            }
-            lines.add(Node.<Action>text(Text.plain(value.substring(start).strip())).overflow(Overflow.ELLIPSIS));
-            return column(1, lines);
-        };
-    }
-
-    private Layout<Action> detail(Player viewer, State s) {
-        Entry e = s.selected;
-        var lines = new ArrayList<Node<Action>>();
-        var plain = Choice.<Action>builder(name(e)).theme(Theme.DARK).option(new Action(Op.BACK, e), label("return"));
-        plain.addBody(date(e, s.blocks));
-        lines.add(text(date(e, s.blocks)));
-        var back = button(viewer, "return", Op.BACK, e, Tone.DEFAULT);
-        Node<Action> main;
-        if (s.blocks) {
-            if (e.reason != null && !e.reason.isEmpty()) {
-                Text reason = msg("social.gui.block.reason", Arg.string("reason", e.reason));
-                plain.addBody(reason);
-                Text readable = panel(viewer, reason);
-                lines.add(hover(readable, reason, reasonLines(readable)));
-            }
-            lines.add(text(label("unblock.hint")));
-            plain.addBody(label("unblock.hint")).option(new Action(Op.UNBLOCK, e), label("unblock.action"));
-            main = button(viewer, "unblock.action", Op.UNBLOCK, e, Tone.PRIMARY);
+    private void drawCard(CherryPanel<Action> p, Card card, int i, boolean single, boolean blocks) {
+        Entry e = card.entry;
+        int w = single ? 288 : 142, h = single ? blocks ? 40 : 47 : 24;
+        var c = new CherryPanel<Action>(p.scope, w, h);
+        c.tile(0, 0, w, h, !single && card.online ? 0x332f45 : CARD);
+        int y = single ? blocks ? 12 : 21 : 4;
+        int x = single ? blocks ? 32 : 38 : 27;
+        c.portrait(single ? blocks ? 13 : 17 : 10, Math.max(5, y), e.id);
+        int width = single ? 146 : 96;
+        FontSize font = single ? MEDIUM : BODY;
+        if (p.scope.width(card.name, font, true) > width) font = SMALL;
+        c.canvas.at(x, y, box(Style.builder().width(width).build(), Node.<Action>text(card.name).size(font)
+            .color(single || card.online || blocks ? WHITE : MUTED).bold(true).overflow(Overflow.ELLIPSIS)));
+        if (e.starred) c.star(single ? x + Math.min(width, p.scope.width(card.name, font, true)) + 6 : 128, y);
+        int color = card.online ? GREEN : MUTED;
+        Text status = blocks ? card.status : presence(p.scope, card.status);
+        if (single) {
+            int available = 262 - x - Math.min(width, p.scope.width(card.name, font, true)) - (e.starred ? 18 : 6);
+            int length = Math.clamp(p.scope.width(status, BODY, false), 1, available);
+            c.canvas.at(262-length, y, c.bounded(length, status, BODY, color, false, false));
+            c.arrow(273, y+2, true, PINK);
         } else {
-            Player target = e.blocked ? null : Presence.find(viewer, e.id);
-            Text status = msg(target == null ? "social.status.offline" : "social.status.online");
-            plain.addBody(status);
-            lines.add(Badge.of(panel(viewer, status)));
+            c.canvas.at(x, y+9, c.bounded(109, status, SMALL, color, false, false));
+            if (card.online) c.rect(5, y+11, 3, 2, GREEN);
+        }
+        p.canvas.at(i%2*146, single ? 33 : 32+i/2*27, target(card.name, new Action(Op.OPEN, e), c.canvas.build())
+            .key("open-" + e.key()).hint(card.hint));
+    }
+
+    private void pager(CherryPanel<Action> p, int y, int page, int pages, Op op) {
+        p.pageKey(y, false, label("prev.page"), page > 1 ? new Action(op, page-1, null) : null);
+        p.pageKey(y, true, label("next.page"), page < pages ? new Action(op, page+1, null) : null);
+        Text count = Text.plain(page + "/" + pages);
+        p.fit(235 - Math.min(48, p.scope.width(count, SMALL, false))/2, y, 48, count, SMALL, MUTED, false);
+    }
+
+    private Text stamp(Entry e) {
+        return Text.plain(new SimpleDateFormat("yyyy-MM-dd  HH:mm").format(new Date(e.time)));
+    }
+
+    private void identity(CherryPanel<Action> p, Entry e, Text who, boolean confirm) {
+        p.tile(0, 32, 288, confirm ? 42 : 48, 0x352e44);
+        p.portrait(16, 45, e.id);
+        var size = p.scope.width(who, TITLE, true) > 123 ? SMALL : TITLE;
+        p.fit(34, 45, confirm ? 242 : 123, who, size, WHITE, true);
+        p.fit(34, 63, 126, p.caption(msg("social.gui.since", Arg.string("time",
+            new SimpleDateFormat("yyyy-MM-dd").format(new Date(e.time))))), SMALL, MUTED, false);
+    }
+
+    private Layout<Action> confirm(Player viewer, Entry e) {
+        var title = panel(viewer, label("removal.ask"));
+        var plain = Choice.<Action>builder(label("remove")).theme(Theme.DARK).columns(1)
+            .addBody(panel(viewer, name(e))).addBody(label("removal.effect"))
+            .option(new Action(Op.CANCEL, e), label("return"))
+            .option(ChoiceOption.builder(new Action(Op.APPROVE, e), label("remove")).tone(Tone.DANGER).build()).build();
+        return CherryPanel.page(title, plain, scope -> {
+            var p = new CherryPanel<Action>(scope, 288, 108);
+            p.header(title, Text.plain(""));
+            identity(p, e, Text.plain(e.name), true);
+            p.right(277, scope.width(Text.plain(e.name), TITLE, true) > 123 ? 63 : 45, 114, label("removal.effect"), BODY, RED);
+            p.button(0, 90, 141, label("cancel"), QUIET, "CANCEL-" + e.key(), new Action(Op.CANCEL, e));
+            p.button(147, 90, 141, label("remove"), CONFIRM, "confirm-" + e.key(), new Action(Op.APPROVE, e));
+            return p.canvas.build();
+        });
+    }
+
+    private Layout<Action> profile(Player viewer, State s) {
+        Entry e = s.selected;
+        Player target = e.blocked ? null : Presence.find(viewer, e.id);
+        var star = label(e.starred ? "unfavorite" : "favorite.add");
+        var plain = Choice.<Action>builder(e.alias == null ? name(e) : Text.plain(e.name)).theme(Theme.DARK)
+            .option(new Action(Op.BACK, e), label("return"));
+        if (e.alias != null) plain.addBody(name(e));
+        plain.addBody(date(e, false)).addBody(msg(target == null ? "social.status.offline" : "social.status.online"));
+        Text world = target == null ? null : Text.plain(target.getWorld().getName());
+        Text mode = target == null ? null : msg("social.gamemode." +
+            target.getGameMode().name().toLowerCase(Locale.ROOT));
+        if (target != null) plain.addBody(msg("social.gui.world", Arg.string("world", target.getWorld().getName())))
+            .addBody(msg("social.gui.mode", Arg.text("mode", mode)));
+        plain.option(new Action(Op.STAR, e), star).option(new Action(Op.MSG, e), label("message"))
+            .option(ChoiceOption.builder(new Action(Op.REMOVE, e), label("remove")).tone(Tone.DANGER).build());
+        boolean tp = friends.getConfig().isTpToFriendEnabled();
+        if (tp) plain.option(new Action(Op.TP, e), label("teleport"));
+        if (s.status != null) plain.addBody(s.status);
+        return CherryPanel.page(displayName(e), plain.build(), scope -> {
+            var p = new CherryPanel<Action>(scope, 288, 144);
+            p.header(label("profile"), presence(scope, msg(target == null ? "social.status.offline" : "social.status.online")));
+            identity(p, e, displayName(e), false);
             if (target != null) {
-                Text world = msg("social.gui.world", Arg.string("world", target.getWorld().getName()));
-                lines.add(hover(panel(viewer, world), world, Node.<Action>text(panel(viewer, world)).overflow(Overflow.ELLIPSIS)));
-                Text mode = msg("social.gui.mode", Arg.text("mode", msg("social.gamemode." +
-                    target.getGameMode().name().toLowerCase(Locale.ROOT))));
-                lines.add(text(mode));
-                plain.addBody(world).addBody(mode);
+                var text = world;
+                int width = Math.clamp(scope.width(text, MEDIUM, false), 1, 112);
+                p.fit(276-width, 45, width, text, MEDIUM, WHITE, false);
+                p.right(276, 63, 112, mode, BODY, MUTED);
             }
-            lines.add(row(2, fill(button(viewer, e.starred ? "unfavorite" : "favorite.add", Op.STAR, e, Tone.DEFAULT)),
-                fill(button(viewer, "remove", Op.REMOVE, e, Tone.DANGER))));
-            plain.option(new Action(Op.STAR, e), label(e.starred ? "unfavorite" : "favorite.add"))
-                .option(new Action(Op.MSG, e), label("message"))
-                .option(ChoiceOption.builder(new Action(Op.REMOVE, e), label("remove")).tone(Tone.DANGER).build());
-            main = button(viewer, "message", Op.MSG, e, Tone.PRIMARY);
-            if (friends.getConfig().isTpToFriendEnabled()) {
-                plain.option(new Action(Op.TP, e), label("teleport"));
-                main = row(2, fill(main), fill(button(viewer, "teleport", Op.TP, e, Tone.PRIMARY)));
+            if (s.status != null) p.fit(4, 81, 280, panel(viewer, s.status), SMALL, RED, false);
+            p.button(0, 99, 93, star, FAVORITE, "STAR-" + e.key(), new Action(Op.STAR, e));
+            p.button(98, 99, 94, label("message"), QUIET, "MSG-" + e.key(), new Action(Op.MSG, e));
+            p.button(197, 99, 91, label("remove"), REMOVE, "REMOVE-" + e.key(), new Action(Op.REMOVE, e));
+            p.button(0, 126, 93, label("return"), QUIET, "BACK-" + e.key(), new Action(Op.BACK, e));
+            if (tp && target != null) p.button(98, 126, 190, label("teleport"), MAIN, "TP-" + e.key(), new Action(Op.TP, e));
+            return p.canvas.build();
+        });
+    }
+
+    private Layout<Action> block(Player viewer, State s) {
+        Entry e = s.selected;
+        var plain = Choice.<Action>builder(name(e)).theme(Theme.DARK).option(new Action(Op.BACK, e), label("return"))
+            .addBody(date(e, true));
+        boolean provided = e.reason != null && !e.reason.isBlank();
+        Text reason = provided ? msg("social.gui.block.reason", Arg.string("reason", e.reason)) : label("no.reason");
+        if (provided) plain.addBody(reason);
+        plain.addBody(label("unblock.hint")).option(new Action(Op.UNBLOCK, e), label("unblock.action"));
+        return CherryPanel.page(displayName(e), plain.build(), scope -> {
+            var p = new CherryPanel<Action>(scope, 288, 153);
+            p.header(label("block.details"), stamp(e));
+            p.portrait(11, 36, e.id);
+            p.fit(30, 36, 145, displayName(e), MEDIUM, WHITE, true);
+            Text readable = panel(viewer, provided ? Text.plain(e.reason) : reason);
+            var lines = wrap(scope, scope.plain(readable));
+            int total = Math.max(1, Math.ceilDiv(lines.size(), 5));
+            int page = Math.min(s.sheet, total);
+            if (total > 1) pager(p, 36, page, total, Op.SHEET);
+            else p.right(281, 36, 100, label("reason"), BODY, MUTED);
+            var body = new CherryPanel<Action>(scope, 288, 52);
+            body.tile(0, 0, 288, 52, CARD);
+            int i = 0;
+            for (var line : lines.stream().skip((page-1L)*5).limit(5).toList()) {
+                body.label(9, 4+i++*(lines.size() <= 3 ? 18 : 9), line, BODY, WHITE, false);
             }
+            p.canvas.at(0, 50, hover(readable, reason, body.canvas.build()));
+            p.fit(5, 108, 278, p.caption(label("again")), BODY, MUTED, false);
+            p.button(0, 135, 105, label("return"), QUIET, "BACK-" + e.key(), new Action(Op.BACK, e));
+            p.button(110, 135, 178, label("unblock.action"), MAIN, "UNBLOCK-" + e.key(), new Action(Op.UNBLOCK, e));
+            return p.canvas.build();
+        });
+    }
+
+    private List<Text> wrap(BuildScope scope, String value) {
+        var breaks = BreakIterator.getLineInstance(scope.locale());
+        breaks.setText(value);
+        var lines = new ArrayList<Text>();
+        int start = 0, last = 0;
+        for (int end = breaks.next(); end != BreakIterator.DONE; end = breaks.next()) {
+            if (scope.width(Text.plain(value.substring(start, end).strip()), BODY, false) > 271) {
+                if (last > start) lines.add(Text.plain(value.substring(start, last).strip()));
+                start = last;
+                // An unbroken token wider than the card must still be readable.
+                for (int pos = start; pos < end;) {
+                    int next = value.offsetByCodePoints(pos, 1);
+                    if (scope.width(Text.plain(value.substring(start, next)), BODY, false) > 271) {
+                        lines.add(Text.plain(value.substring(start, pos)));
+                        start = pos;
+                    }
+                    pos = next;
+                }
+            }
+            last = end;
         }
-        if (s.status != null) {
-            lines.add(text(panel(viewer, s.status)));
-            plain.addBody(s.status);
-        }
-        return Layout.<Action>builder(panel(viewer, name(e))).theme(Theme.DARK).fallback(plain.build()).root(column(3, lines)).footer(row(2, fill(back), fill(main).weight(2))).build();
+        if (start < value.length()) lines.add(Text.plain(value.substring(start).strip()));
+        return lines;
     }
 
     private static CompletionStage<Optional<State>> done(State s) {
         return CompletableFuture.completedFuture(Optional.ofNullable(s));
     }
 
-    private CompletionStage<Optional<State>> act(Player viewer, State s, Object answer, UUID world, Object token) {
+    private CompletionStage<Optional<State>> act(Player viewer, State s, Action a, UUID world, Object token) {
         UUID owner = viewer.getUniqueId();
-        if (s.confirm && !Boolean.TRUE.equals(answer)) return done(s.select(s.selected, false));
-        Action a = s.confirm ? new Action(Op.REMOVE, s.selected) : (Action) answer;
+        if (s.confirm && (a.op != Op.APPROVE || !s.selected.equals(a.entry))) return done(s.select(s.selected, false));
         Entry e = a.entry;
         return switch (a.op) {
+            case CANCEL -> done(s.select(s.selected, false));
+            case SHEET -> done(new State(true, s.rows, s.page, s.selected, false, null, a.page));
             case OPEN -> s.selected != null ? done(s) : scheduler.async().supply(() -> {
                 State fresh = load(owner, s.blocks, s.page, null);
                 var current = fresh.rows.stream().filter(row -> row.key().equals(e.key())).findFirst();
@@ -287,8 +399,9 @@ public class SocialMenus {
                     if (result == null || !valid(viewer, world, token)) return UiPage.end();
                     return contact(viewer, s, a, result);
                 }, scheduler.entity(viewer));
-            case REMOVE, STAR, UNBLOCK -> {
-                if (a.op == Op.REMOVE && !s.confirm) yield done(s.select(e, true));
+            case REMOVE -> done(s.select(e, true));
+            case APPROVE, STAR, UNBLOCK -> {
+                if (a.op == Op.APPROVE && !s.confirm) yield done(s);
                 yield scheduler.serial("social-menu").supply(() -> latest.get(owner) == token
                     ? change(owner, a) : label("changed"))
                     .thenComposeAsync(result -> {
@@ -346,7 +459,7 @@ public class SocialMenus {
                 e.row.equals(f.getId()) && e.id.toString().equals(f.getFriendUuid())).findFirst();
             if (row.isPresent()) {
                 if (a.op == Op.STAR && friends.setMenuFavorite(row.get(), !e.starred)) result = msg("social.favorite.updated");
-                if (a.op == Op.REMOVE && friends.removeFriendByUuid(owner, e.id))
+                if (a.op == Op.APPROVE && friends.removeFriendByUuid(owner, e.id))
                     result = ConfigTextDefaults.FRIEND_REMOVED_MESSAGE.player(messages, friends.getConfig().getFriendRemovedMessage(), row.get().getFriendName());
             }
         }
