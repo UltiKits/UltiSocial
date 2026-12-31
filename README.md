@@ -336,6 +336,11 @@ A renamed player keeps their old name in other players' friend lists and blackli
 
 ## 📊 变更日志
 
+### v5.1.0 (2027-01-01)
+
+- 好友和黑名单的普通对话框默认使用白色标题、详情和按钮文字。自定义好友列表标题和文案不会被覆盖，面板配色保持不变
+- 完整内容见 [CHANGELOG.md](CHANGELOG.md#510---2027-01-01)
+
 ### v5.0.0 (2026-12-31)
 
 - 好友列表和黑名单改为对话框，每页最多 8 人，在对话框中删除好友需要再次确认
