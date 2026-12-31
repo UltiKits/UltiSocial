@@ -14,6 +14,7 @@ import com.ultikits.ultitools.ui.*;
 import com.ultikits.ultitools.ui.layout.*;
 import com.ultikits.ultitools.abstracts.UltiToolsPlugin;
 import com.ultikits.ultitools.scheduling.TaskRetiredException;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
 
@@ -119,11 +120,28 @@ public class SocialMenus {
 
     private Text msg(String key, Arg... args) { return Text.of(messages.key(key), args); }
     private Text label(String key) { return msg("social.gui." + key); }
-    private Text name(Entry e) {
+    // Compare the complete localized label, including style, before recoloring a shared default.
+    Text dialog(Player viewer, Text source) {
+        if (!(source instanceof Text.Translated key)) return source;
+        var reference = messages.key("social.default." + key.key().path().substring("social.".length()));
+        // Check catalogue membership independently of the viewer’s fallback language.
+        if (!messages.isDefined(reference, Locale.ENGLISH)) return source;
+        var rendered = messages.render(source, viewer);
+        if (!rendered.equals(messages.render(Text.of(reference, key.args()), viewer))) return source;
+        return Text.literal(rendered.color(NamedTextColor.WHITE));
+    }
+
+    private Text name(Entry e, Player dialogViewer) {
         var player = Arg.string("player", e.name);
+        Text star = label("favorite.star");
+        Text nickname = msg("social.gui.nickname", player);
+        if (dialogViewer != null) {
+            if (e.starred) star = dialog(dialogViewer, star);
+            if (e.alias != null) nickname = dialog(dialogViewer, nickname);
+        }
         return msg("social.gui.friend.name", Arg.string("player", e.alias == null ? e.name : e.alias),
-            Arg.text("favorite", e.starred ? label("favorite.star") : Text.plain("")),
-            Arg.text("nickname", e.alias == null ? Text.plain("") : msg("social.gui.nickname", player)));
+            Arg.text("favorite", e.starred ? star : Text.plain("")),
+            Arg.text("nickname", e.alias == null ? Text.plain("") : nickname));
     }
     private Text date(Entry e, boolean blocks) {
         String pattern = blocks ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd";
@@ -166,18 +184,18 @@ public class SocialMenus {
         for (var e : s.rows.stream().skip((s.page - 1L) * SIZE).limit(SIZE).toList()) {
             boolean online = visible.contains(e.id);
             Text status = s.blocks ? date(e, true) : msg(online ? "social.status.online" : "social.status.offline");
-            var caption = msg("social.gui.card", Arg.text("name", name(e)), Arg.text("status", status));
-            plain.option(ChoiceOption.builder(new Action(Op.OPEN, e), name(e)).detail(status).tooltip(caption).build());
+            var caption = msg("social.gui.card", Arg.text("name", name(e, null)), Arg.text("status", status));
+            plain.option(ChoiceOption.builder(new Action(Op.OPEN, e), name(e, viewer)).detail(dialog(viewer, status)).tooltip(caption).build());
             cards.add(new Card(e, displayName(e), caption, s.blocks ? stamp(e) : status, online));
         }
         var empty = s.blocks ? label("blocklist.empty.name") : msg("social.list.empty");
-        plain.addBody(s.status != null ? s.status : msg("social.gui.page", Arg.number("page", s.page), Arg.number("total", s.pages())));
-        if (cards.isEmpty()) plain.addBody(empty);
-        if (s.page > 1) plain.option(new Action(Op.PAGE, s.page - 1, null), label("prev.page"));
-        if (s.page < s.pages()) plain.option(new Action(Op.PAGE, s.page + 1, null), label("next.page"));
+        plain.addBody(s.status != null ? dialog(viewer, s.status) : msg("social.gui.page", Arg.number("page", s.page), Arg.number("total", s.pages())));
+        if (cards.isEmpty()) plain.addBody(dialog(viewer, empty));
+        if (s.page > 1) plain.option(new Action(Op.PAGE, s.page - 1, null), dialog(viewer, label("prev.page")));
+        if (s.page < s.pages()) plain.option(new Action(Op.PAGE, s.page + 1, null), dialog(viewer, label("next.page")));
         int pending = s.blocks ? 0 : friends.getPendingRequests(viewer.getUniqueId()).size();
         if (s.blocks || pending > 0) plain.option(new Action(s.blocks ? Op.FRIENDS : Op.REQUESTS, null),
-            s.blocks ? label("back") : msg("social.gui.requests", Arg.number("count", pending)));
+            s.blocks ? dialog(viewer, label("back")) : msg("social.gui.requests", Arg.number("count", pending)));
         var stats = msg(s.blocks ? "social.gui.block.count" : "social.gui.onlinecount",
             Arg.number("count", s.blocks ? count : visible.size()));
         var info = s.status == null ? stats : panel(viewer, s.status);
@@ -255,7 +273,7 @@ public class SocialMenus {
     private Layout<Action> confirm(Player viewer, Entry e) {
         var title = panel(viewer, label("removal.ask"));
         var plain = Choice.<Action>builder(label("remove")).theme(Theme.DARK).columns(1)
-            .addBody(panel(viewer, name(e))).addBody(label("removal.effect"))
+            .addBody(panel(viewer, name(e, null))).addBody(label("removal.effect"))
             .option(new Action(Op.CANCEL, e), label("return"))
             .option(ChoiceOption.builder(new Action(Op.APPROVE, e), label("remove")).tone(Tone.DANGER).build()).build();
         return CherryPanel.page(title, plain, scope -> {
@@ -273,10 +291,10 @@ public class SocialMenus {
         Entry e = s.selected;
         Player target = e.blocked ? null : Presence.find(viewer, e.id);
         var star = label(e.starred ? "unfavorite" : "favorite.add");
-        var plain = Choice.<Action>builder(e.alias == null ? name(e) : Text.plain(e.name)).theme(Theme.DARK)
+        var plain = Choice.<Action>builder(e.alias == null ? name(e, viewer) : Text.plain(e.name)).theme(Theme.DARK)
             .option(new Action(Op.BACK, e), label("return"));
-        if (e.alias != null) plain.addBody(name(e));
-        plain.addBody(date(e, false)).addBody(msg(target == null ? "social.status.offline" : "social.status.online"));
+        if (e.alias != null) plain.addBody(name(e, viewer));
+        plain.addBody(date(e, false)).addBody(dialog(viewer, msg(target == null ? "social.status.offline" : "social.status.online")));
         Text world = target == null ? null : Text.plain(target.getWorld().getName());
         Text mode = target == null ? null : msg("social.gamemode." +
             target.getGameMode().name().toLowerCase(Locale.ROOT));
@@ -286,7 +304,7 @@ public class SocialMenus {
             .option(ChoiceOption.builder(new Action(Op.REMOVE, e), label("remove")).tone(Tone.DANGER).build());
         boolean tp = friends.getConfig().isTpToFriendEnabled();
         if (tp) plain.option(new Action(Op.TP, e), label("teleport"));
-        if (s.status != null) plain.addBody(s.status);
+        if (s.status != null) plain.addBody(dialog(viewer, s.status));
         return CherryPanel.page(displayName(e), plain.build(), scope -> {
             var p = new CherryPanel<Action>(scope, 288, 144);
             p.header(label("profile"), presence(scope, msg(target == null ? "social.status.offline" : "social.status.online")));
@@ -309,8 +327,8 @@ public class SocialMenus {
 
     private Layout<Action> block(Player viewer, State s) {
         Entry e = s.selected;
-        var plain = Choice.<Action>builder(name(e)).theme(Theme.DARK).option(new Action(Op.BACK, e), label("return"))
-            .addBody(date(e, true));
+        var plain = Choice.<Action>builder(name(e, viewer)).theme(Theme.DARK).option(new Action(Op.BACK, e), label("return"))
+            .addBody(dialog(viewer, date(e, true)));
         boolean provided = e.reason != null && !e.reason.isBlank();
         Text reason = provided ? msg("social.gui.block.reason", Arg.string("reason", e.reason)) : label("no.reason");
         if (provided) plain.addBody(reason);

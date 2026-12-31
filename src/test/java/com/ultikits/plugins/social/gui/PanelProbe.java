@@ -41,6 +41,14 @@ public final class PanelProbe implements AutoCloseable {
                     var title = messages.render(layout.title(), player);
                     assertThat(title.color()).isNull();
                     assertThat(title.children()).allMatch(child -> child.color() == null);
+                    if (plain && layout.fallback() instanceof Choice<?> choice) {
+                        checkColors(messages.render(choice.title(), player));
+                        choice.body().forEach(line -> checkColors(messages.render(line, player)));
+                        for (var option : choice.options()) {
+                            checkColors(messages.render(option.label(), player));
+                            if (option.detail() != null) checkColors(messages.render(option.detail(), player));
+                        }
+                    }
                     check(layout, scope);
                     var oversized = TestLayout.scope(layout, player.locale(), text ->
                         text.getClass() == com.ultikits.ultitools.text.Text.plain("").getClass()
@@ -56,6 +64,13 @@ public final class PanelProbe implements AutoCloseable {
             }).when(proxy).page(eq(player), any());
             field.set(menus, proxy);
         } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+    }
+
+    private static void checkColors(net.kyori.adventure.text.Component component) {
+        if (component.color() != null) {
+            assertThat(component.color()).as(component.toString()).isEqualTo(net.kyori.adventure.text.format.NamedTextColor.WHITE);
+        }
+        component.children().forEach(PanelProbe::checkColors);
     }
 
     static void check(Layout<?> layout, BuildScope scope) {
