@@ -144,8 +144,8 @@ The viewer must still be online, alive, in the same world and authorized when ac
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultisocial.gui.block-list | Choose a blocked player by name and block time. Check the optional reason before unblocking. Back returns to the original page. The list also links to friends. | gui | `ultisocial.friend.blocklist` | n/a | n/a | player | brief | SocialMenus#openBlacklist |
-| ultisocial.gui.friend-list | Cards show names, stars and presence. Details include the add date and, for visible online friends, world and mode. Choose messaging guidance, teleport when enabled, change favorite status, or confirm removal. Pending requests are checked again before dispatch. Teleport rechecks visibility, storage, both block directions and cooldown. | gui | `ultisocial.friend.open` | n/a | n/a | player | brief | SocialMenus#openFriends, SocialMenus#contact, SocialMenus#change |
+| ultisocial.gui.block-list | Choose a blocked player by name and block time. Read the optional reason across pages before unblocking. Back returns to the original page. The list also links to friends. | gui | `ultisocial.friend.blocklist` | n/a | n/a | player | brief | SocialMenus#openBlacklist |
+| ultisocial.gui.friend-list | Cards show framed portraits, names, pixel stars and presence. A single entry spans the panel. Details include the add date and, for visible online friends, world and mode. Choose messaging guidance, teleport to visible online friends when enabled, change favorite status, or review the name and date before removal. Cancel is the first action. Pending requests are checked again before dispatch. Teleport rechecks visibility, storage, both block directions and cooldown. | gui | `ultisocial.friend.open` | n/a | n/a | player | brief | SocialMenus#openFriends, SocialMenus#contact, SocialMenus#change |
 
 Unblock and favorite clicks target the UUID of the selected entry, even when stored names match.
 

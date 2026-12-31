@@ -232,8 +232,8 @@ class HiddenFriendTest {
         var hidden = details(viewer, false);
         var seen = details(witness, false);
         friend.disconnect();
-        assertThat(hidden).isEqualTo(details(viewer, false)).contains("Offline").doesNotContain("World:", "Mode:");
-        assertThat(seen).contains("Online", "World: " + friend.getWorld().getName(), "Mode: Adventure");
+        assertThat(hidden).isEqualTo(details(viewer, false)).contains("Offline").doesNotContain(friend.getWorld().getName(), "Adventure");
+        assertThat(seen).contains("Online", friend.getWorld().getName(), "Adventure");
     }
 
     private String details(PlayerMock who, boolean blocks) {
@@ -250,7 +250,7 @@ class HiddenFriendTest {
         for (var blocker : List.of(viewer, witness)) assertThat(friends.addToBlacklist(blocker, friend, null)).isTrue();
         hide();
         var hidden = details(viewer, true);
-        assertThat(details(witness, true)).contains("Blocked:");
+        assertThat(details(witness, true)).contains("Block details");
         friend.disconnect();
         assertThat(hidden).isEqualTo(details(viewer, true));
     }
@@ -261,9 +261,8 @@ class HiddenFriendTest {
         makeAbsent(absence);
         var start = viewer.getLocation();
         details(viewer, false);
-        time.advanceTicks(1);
-        dialogs.clickKey(viewer, new DialogSteps(dialogs, time, viewer).key("TP"));
-        new DialogSteps(dialogs, time, viewer).settle();
+        assertThat(dialogs.layout(viewer).orElseThrow().targets()).noneMatch(t -> t.key().startsWith("TP"));
+        new DialogSteps(dialogs, time, viewer).plainTeleport(menus, messages);
         reply(viewer, "social.friend.not.online", string("player", "Friend"));
         assertThat(dialogs.current(viewer)).isEmpty();
         details(viewer, false);

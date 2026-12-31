@@ -2,13 +2,6 @@ package com.ultikits.plugins.social.gui;
 
 import com.ultikits.plugins.social.UltiSocial;
 import com.ultikits.ultitools.testkit.ui.TestDialogs;
-import com.ultikits.ultitools.testkit.ui.TestLayout;
-import com.ultikits.ultitools.ui.UiPage;
-import com.ultikits.ultitools.ui.UiService;
-import com.ultikits.ultitools.ui.Layout;
-import com.ultikits.ultitools.ui.UiIcon;
-import com.ultikits.ultitools.ui.layout.Node;
-import com.ultikits.ultitools.ui.layout.Theme;
 import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendshipData;
 import com.ultikits.plugins.social.service.FriendService;
@@ -130,8 +123,26 @@ class SocialMenusTest {
         steps().click("open-");
         var lines = steps().layout().lines();
         assertThat(lines).anyMatch(line -> line.startsWith("blueberries"));
-        assertThat(String.join(" ", lines)).contains("Reason: First " + reason.substring(8)).doesNotContain("&n");
+        assertThat(String.join(" ", lines)).contains("First " + reason.substring(8)).doesNotContain("&n");
         assertThat(steps().layout().targets().toString()).contains("&nFirst");
+    }
+
+    @Test void longReasonPagesDoNotChangeTheListPage() {
+        String reason = "first " + "blueberries ".repeat(36) + "last";
+        module.getDataOperator(BlacklistData.class).insert(
+            BlacklistData.create(viewer.getUniqueId(), UUID.randomUUID(), "Blocked", reason, 1L));
+        try (var probe = new PanelProbe(menus, viewer, messages, false)) {
+            menus.openBlacklist(viewer);
+            steps().settle();
+            steps().click("open-");
+            assertThat(steps().layout().lines().toString()).contains("first").doesNotContain("last");
+            steps().click("pager.NEXT");
+            assertThat(steps().layout().lines().toString()).contains("last");
+            steps().click("pager.PREVIOUS");
+            assertThat(steps().layout().lines().toString()).contains("first");
+            steps().click("BACK");
+            assertThat(steps().layout().targets()).noneMatch(t -> t.key().startsWith("pager"));
+        }
     }
 
     @Test void opensDialog() {
@@ -249,9 +260,10 @@ class SocialMenusTest {
         drain();
         open();
         steps().click("REMOVE");
+        assertThat(steps().layout().targets().stream().filter(t -> t.clickable()).findFirst().orElseThrow().key()).startsWith("CANCEL");
         assertThat(rows.query().where("player_uuid").eq(viewer.getUniqueId().toString()).list()).hasSize(2);
-        dialogs.click(viewer, true);
-        if (dialogs.current(viewer).isPresent()) dialogs.click(viewer, true);
+        dialogs.clickKey(viewer, steps().key("confirm-"));
+        if (dialogs.current(viewer).isPresent()) dialogs.clickKey(viewer, steps().key("confirm-"));
         steps().settle();
         var assertions = new MessageAssertions(messages);
         assertions.assertMessage(viewer, messages.key("social.friend.removed"), string("player", "Target"));
@@ -281,31 +293,39 @@ class SocialMenusTest {
             String name = "WWWWWWWWWWWWWWW" + i;
             if (blocks) module.getDataOperator(BlacklistData.class).insert(
                 BlacklistData.create(owner, UUID.randomUUID(), name, "<red>reason", i + 1L));
-            else module.getDataOperator(FriendshipData.class).insert(FriendshipData.create(owner, UUID.randomUUID(), name));
+            else {
+                var row = FriendshipData.create(owner, server.addPlayer(name).getUniqueId(), name);
+                row.setFavorite(true);
+                row.setNickname("WWWWWWWWWWWWWWWW");
+                module.getDataOperator(FriendshipData.class).insert(row);
+            }
         }
-        if (blocks) menus.openBlacklist(viewer);
-        else {
-            assertThat(friends.sendRequest(server.addPlayer("Request"), viewer)).isTrue();
-            menus.openFriends(viewer);
+        try (var probe = new PanelProbe(menus, viewer, messages, false)) {
+            if (blocks) menus.openBlacklist(viewer);
+            else {
+                assertThat(friends.sendRequest(server.addPlayer("Request"), viewer)).isTrue();
+                menus.openFriends(viewer);
+            }
+            steps().settle();
+            assertThat(steps().layout().targets().stream().filter(t -> t.clickable() && t.key().startsWith("open-"))).hasSize(8);
+            var next = steps().layout().targets().stream().filter(t -> t.clickable() && !t.key().startsWith("open-")
+                && !t.key().equals("FRIENDS") && !t.key().equals("requests")).findFirst().orElseThrow();
+            steps().click(next.key());
+            String key = steps().key("open-");
+            steps().click(key);
+            if (blocks) assertThat(steps().layout().lines().toString()).contains("<red>reason");
+            steps().click("BACK");
+            assertThat(steps().key("open-")).isEqualTo(key);
+            steps().click(key);
+            if (blocks) steps().click("UNBLOCK");
+            else {
+                steps().click("REMOVE");
+                assertThat(steps().layout().targets().stream().filter(t -> t.clickable()).findFirst().orElseThrow().key()).startsWith("CANCEL");
+                steps().answer(true);
+            }
+            assertThat(steps().layout().targets().stream().filter(t -> t.key().startsWith("open-"))).hasSize(8);
+            assertThat(steps().layout().targets().toString()).doesNotContain(key);
         }
-        steps().settle();
-        assertThat(steps().layout().targets().stream().filter(t -> t.clickable() && t.key().startsWith("open-"))).hasSize(8);
-        var next = steps().layout().targets().stream().filter(t -> t.clickable() && !t.key().startsWith("open-")
-            && !t.key().equals("FRIENDS") && !t.key().equals("requests")).findFirst().orElseThrow();
-        steps().click(next.key());
-        String key = steps().key("open-");
-        steps().click(key);
-        if (blocks) assertThat(steps().layout().lines().toString()).contains("<red>reason");
-        steps().click("BACK");
-        assertThat(steps().key("open-")).isEqualTo(key);
-        steps().click(key);
-        if (blocks) steps().click("UNBLOCK");
-        else {
-            steps().click("REMOVE");
-            steps().answer(true);
-        }
-        assertThat(steps().layout().targets().stream().filter(t -> t.key().startsWith("open-"))).hasSize(8);
-        assertThat(steps().layout().targets().toString()).doesNotContain(key);
     }
 
     @ParameterizedTest
@@ -314,6 +334,7 @@ class SocialMenusTest {
         var target = linkedTarget();
         open();
         steps().click("REMOVE");
+        assertThat(steps().layout().targets().stream().filter(t -> t.clickable()).findFirst().orElseThrow().key()).startsWith("CANCEL");
         switch (reason) {
             case "escape" -> dialogs.close(viewer);
             case "no" -> steps().answer(false);
@@ -327,7 +348,7 @@ class SocialMenusTest {
                     FriendshipData.create(viewer.getUniqueId(), target.getUniqueId(), "Replacement"));
             }
         }
-        if (!reason.equals("escape") && !reason.equals("no") && dialogs.current(viewer).isPresent()) dialogs.click(viewer, true);
+        if (!reason.equals("escape") && !reason.equals("no") && dialogs.current(viewer).isPresent()) dialogs.clickKey(viewer, steps().key("confirm-"));
         steps().settle();
         assertThat(friends.menuFriends(viewer.getUniqueId())).hasSize(1);
         assertThat(friends.menuFriends(target.getUniqueId())).hasSize(1);
@@ -362,7 +383,7 @@ class SocialMenusTest {
         if (enabled) friends.setTpCooldown(viewer.getUniqueId());
         try {
             open();
-            assertThat(steps().layout().targets().stream().anyMatch(t -> t.name().equals("Teleport"))).isEqualTo(enabled);
+            assertThat(steps().layout().targets().stream().anyMatch(t -> t.name().equals("Teleport to friend"))).isEqualTo(enabled);
             if (enabled) {
                 steps().click("TP");
                 new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.cooldown"), number("seconds", 30));
@@ -406,46 +427,8 @@ class SocialMenusTest {
 
     // TestDialogs always prefers panels. Present the public fallback through the same page reducer.
     @Test
-    void plainDialogsShareActionsAndConfirmation() throws Exception {
-        var field = SocialMenus.class.getDeclaredField("ui");
-        field.setAccessible(true);
-        var original = (UiService) field.get(menus);
-        var plain = org.mockito.Mockito.mock(UiService.class);
-        org.mockito.Mockito.doAnswer(call -> {
-            UiPage<Object, Object> page = call.getArgument(1);
-            return UiPage.of(page.initial()).<Object>view(state -> {
-                var intent = page.view(state);
-                assertThat(intent.explicitTheme()).isSameAs(Theme.DARK);
-                var title = messages.render(intent.title(), viewer);
-                assertThat(title.color()).isNull();
-                assertThat(title.children()).allMatch(child -> child.color() == null);
-                if (!(intent instanceof Layout<?> layout)) return intent;
-                var scope = TestLayout.scope(layout, viewer.locale(), t -> messages.render(t, viewer));
-                if (layout.fallback() != null) assertThat(layout.fallback().explicitTheme()).isSameAs(Theme.DARK);
-                if (layout.root() instanceof Node.Flow<?> flow) {
-                    for (var child : flow.children()) {
-                        if (!(child instanceof Node.Grid<?> grid)) continue;
-                        var card = (Node.Box<?>) ((Node.Target<?>) grid.children().getFirst()).child();
-                        assertThat(card.style().fill()).isEqualTo(Theme.DARK.surface());
-                        assertThat(card.style().border()).isEqualTo(Theme.DARK.border());
-                        var icon = (Node.Icon<?>) ((Node.Flow<?>) card.child()).children().getFirst();
-                        assertThat(icon.icon()).isInstanceOf(UiIcon.Head.class);
-                    }
-                }
-                TestLayout.record(layout, TestLayout.scope(layout, viewer.locale(), text -> {
-                    var component = messages.render(text, viewer);
-                    var value = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(component);
-                    if (value.matches("● Online|○ Offline|Back to friend list|Remove friend|Teleport|Favorite|Unblock")) {
-                        assertThat(component.color()).isNull();
-                        assertThat(component.children()).allMatch(child -> child.color() == null);
-                    }
-                    return component;
-                }));
-                return TestLayout.plainPages(layout, scope).getFirst();
-            }).onAsync(page::on).show(original, viewer);
-        }).when(plain).page(org.mockito.Mockito.eq(viewer), org.mockito.Mockito.any());
-        field.set(menus, plain);
-        try {
+    void plainDialogsShareActionsAndConfirmation() {
+        try (var probe = new PanelProbe(menus, viewer, messages, true)) {
             var target = linkedTarget();
             menus.openFriends(viewer);
             steps().settle();
@@ -457,10 +440,11 @@ class SocialMenusTest {
             assertThat(friends.menuFriends(viewer.getUniqueId()).getFirst().isFavorite()).isTrue();
             plainClick(dialogs.current(viewer).orElseThrow().buttons().getFirst());
             plainClick("Remove friend");
-            steps().answer(false);
+            assertThat(dialogs.current(viewer).orElseThrow().buttons().getFirst()).isEqualTo("Back");
+            plainClick("Back");
             assertThat(friends.menuFriends(viewer.getUniqueId())).hasSize(1);
             plainClick("Remove friend");
-            steps().answer(true);
+            plainClick("Remove friend");
             assertThat(friends.menuFriends(viewer.getUniqueId())).isEmpty();
             storeBlock(viewer, target);
             menus.openBlacklist(viewer);
@@ -469,8 +453,6 @@ class SocialMenusTest {
             plainClick("Unblock");
             assertThat(friends.menuBlocks(viewer.getUniqueId())).isEmpty();
             assertThat(dialogs.current(viewer).orElseThrow().body().toString()).contains("Your blacklist is empty");
-        } finally {
-            field.set(menus, original);
         }
     }
 
@@ -533,12 +515,12 @@ class SocialMenusTest {
         var target = linkedTarget();
         target.setGameMode(org.bukkit.GameMode.ADVENTURE);
         open();
-        assertThat(steps().layout().lines().toString()).contains("Added:", "World:", "Mode: Adventure");
+        assertThat(steps().layout().lines().toString()).contains("Friends since", target.getWorld().getName(), "Adventure");
         friends.setNickname(viewer.getUniqueId(), "Target", "Buddy");
         steps().click("STAR");
         assertThat(steps().layout().targets().toString()).contains("★ Buddy (Target)");
         open();
-        assertThat(dialogs.current(viewer).orElseThrow().title()).contains("★ Buddy (Target)");
+        assertThat(dialogs.current(viewer).orElseThrow().title()).contains("Buddy (Target)").doesNotContain("★");
         steps().click("STAR");
         assertThat(steps().layout().targets().toString()).contains("Buddy (Target)").doesNotContain("★");
     }

@@ -26,8 +26,20 @@ public record DialogSteps(TestDialogs dialogs, TestTime time, Player player) {
         dialogs.clickKey(player, key(prefix));
         settle();
     }
+    // The plain dialog still offers teleport when the panel hides an offline target.
+    public void plainTeleport(SocialMenus menus, com.ultikits.ultitools.text.Messages messages) {
+        try (var probe = new PanelProbe(menus, player, messages, true)) {
+            menus.openFriends(player);
+            settle();
+            dialogs.clickName(player, dialogs.current(player).orElseThrow().buttons().stream()
+                .filter(name -> name.contains("Friend ·")).findFirst().orElseThrow());
+            settle();
+            dialogs.clickName(player, "Teleport");
+            settle();
+        }
+    }
     public void answer(boolean yes) {
-        dialogs.click(player, yes);
+        dialogs.clickKey(player, key(yes ? "confirm-" : "CANCEL-"));
         settle();
     }
 }

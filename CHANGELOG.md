@@ -7,6 +7,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Friend and blocklist panels now use framed portraits, pixel stars and a cancel-first removal page. Long block reasons have their own page controls.
+- 好友和黑名单面板采用带相框的头像和像素星标。删除好友时先显示取消按钮，长拉黑原因可翻页阅读。
+
 - Requires UltiTools-API 7.15.0 or later (api-version 71500). Replace the module JAR and restart.
 - Friend and blacklist dialogs show eight players per page. Choose a player to see actions, with a separate confirmation for friend removal. Players without the panel pack use plain dialogs.
 - 好友和黑名单改为每页 8 人的对话框。选择玩家后可在详情页操作，删除好友需要再次确认。最低框架版本升至 7.15.0。
