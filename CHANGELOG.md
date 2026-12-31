@@ -5,6 +5,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+- Plain friend and blacklist dialogs use white default headings, details and button labels for better contrast. Custom friend list titles and the panel palette stay unchanged.
+- 好友和黑名单的普通对话框默认使用白色标题、详情和按钮文字。自定义好友列表标题和面板配色保持不变。
+
 ## [5.0.0] - 2026-12-31
 
 Requires UltiTools-API 7.15.0 or later (`api-version: 71500`). Stop the server, back up settings and data, replace both the UltiTools and UltiSocial JARs, then start the server. From 4.0.4, keep your module settings and saved data. If you customized translations, update the overrides listed below. If you use an earlier version, including one before 4.0.0, first read the sections newer than your version in this order: [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#200---2026-10-21), [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#300---2026-12-07), [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#400---2026-12-24), [4.0.2](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#402---2026-12-25), [4.0.3](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#403---2026-12-26).

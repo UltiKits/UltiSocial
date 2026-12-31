@@ -92,6 +92,8 @@ For the cooldown row, retry while the cooldown is still active.
 
 Run both flows with the panel pack loaded and declined, in English and Chinese. Use accounts with `ultisocial.use`. Wait for each screen to settle before selecting an action. Check storage by UUID.
 
+With default translations and nine friends and nine blocked players, open `/friend` and `/friend blocklist` and visit both pages and a detail view in each. Without the pack, check for white titles, counts, page numbers, presence, timestamps and navigation labels with vanilla shadows. With the pack, check that the cherry panel still shows green online status and muted offline status. Set `gui_title` to `&bMy friends {COUNT}/{MAX}`, reload UltiSocial and reopen `/friend` without the pack. Expect an aqua title with the actual count and limit. Restore the original setting and reload.
+
 | ID | Preconditions | Steps | Expected | Layer | Covers |
 |---|---|---|---|---|---|
 | ultisocial.gui.friend-list | Two online friends in different locations, teleport enabled | Open /friend, inspect the friend, favorite them and reopen details. Choose Remove friend, inspect the name and add date, choose Cancel on the left, then repeat and confirm on the right. Check both stored directions after each answer. | The card shows Online. Details show the world, mode and add date. A gold pixel star appears after Favorite. The confirmation shows the friend’s name and add date with Cancel first. Declining preserves both rows. Confirming removes both and displays the removal result. | pixel | SocialMenus |

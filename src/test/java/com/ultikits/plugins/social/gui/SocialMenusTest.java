@@ -445,6 +445,31 @@ class SocialMenusTest {
     }
 
     @Test
+    void customTitleKeepsItsColorAndCounts() {
+        var title = com.ultikits.plugins.social.config.ConfigTextDefaults.GUI_TITLE
+            .title(messages, "&bViewing {COUNT}/{MAX}", 2, 50);
+        assertThat(messages.render(title, viewer)).isEqualTo(net.kyori.adventure.text.Component.text(
+            "Viewing 2/50", net.kyori.adventure.text.format.NamedTextColor.AQUA));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-US", "zh-CN"})
+    void plainListColors(String locale) {
+        viewer.setLocale(Locale.forLanguageTag(locale));
+        for (int i = 0; i < 9; i++) {
+            var row = FriendshipData.create(viewer.getUniqueId(), UUID.randomUUID(), "Friend" + i);
+            row.setNickname("Alias" + i);
+            row.setFavorite(true);
+            module.getDataOperator(FriendshipData.class).insert(row);
+        }
+        try (var probe = new PanelProbe(menus, viewer, messages, true)) {
+            menus.openFriends(viewer);
+            steps().settle();
+            assertThat(dialogs.current(viewer).orElseThrow().buttons()).hasSizeGreaterThanOrEqualTo(9);
+        }
+    }
+
+    @Test
     void plainDialogsShareActionsAndConfirmation() {
         try (var probe = new PanelProbe(menus, viewer, messages, true)) {
             var target = linkedTarget();

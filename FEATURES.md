@@ -139,7 +139,7 @@ block neither can use it to reach the other:
 
 ## GUI
 
-Both flows use UiPage with a dark panel and plain dialog fallback. Each page holds up to eight cards. Page controls appear only for multiple pages. Storage failures are logged and reported to online players. Completed actions report their result even after the dialog closes.
+Both flows use UiPage with a dark panel and plain dialog fallback. The fallback uses white default headings, details and button labels with vanilla text shadows. Custom friend list titles keep their formatting. Each page holds up to eight cards. Page controls appear only for multiple pages. Storage failures are logged and reported to online players. Completed actions report their result even after the dialog closes.
 The viewer must still be online, alive, in the same world and authorized when acting.
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
