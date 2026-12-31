@@ -5,17 +5,39 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.0.0] - 2026-12-31
 
-- Panel translations still use `social.gui.message`, `social.gui.teleport`, `social.gui.back` and `social.status.online` and `social.status.offline`. For compact panel text, customize `friends`, `blocks`, `pending`, `since` and `again` under the same `social.gui.` prefix. Plain dialogs retain their previous keys.
-- 面板沿用私聊、传送、返回好友列表和在线状态的原有翻译。要单独定制面板上的好友列表标题、黑名单标题、申请数、加好友日期和解除拉黑提示，请在 `social.gui.` 下分别设置 `friends`、`blocks`、`pending`、`since` 和 `again`。普通版沿用原有键。
+Requires UltiTools-API 7.15.0 or later (`api-version: 71500`). Upgrade UltiTools first, then stop the server, back up your settings and data, replace the UltiSocial JAR and start the server. Upgrading from 4.0.4 requires no changes to settings or saved data. If you use an earlier version, including one before 4.0.0, first read the sections newer than your version in this order: [2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#200---2026-10-21), [3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#300---2026-12-07), [4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#400---2026-12-24), [4.0.2](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#402---2026-12-25), [4.0.3](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#403---2026-12-26).
 
-- Friend and blocklist panels now use framed portraits, pixel stars and a cancel-first removal page. Long block reasons have their own page controls.
-- 好友和黑名单面板采用带相框的头像和像素星标。删除好友时先显示取消按钮，长拉黑原因可翻页阅读。
+### Friend and blocklist dialogs
 
-- Requires UltiTools-API 7.15.0 or later (api-version 71500). Replace the module JAR and restart.
-- Friend and blacklist dialogs show eight players per page. Choose a player to see actions, with a separate confirmation for friend removal. Players without the panel pack use plain dialogs.
-- 好友和黑名单改为每页 8 人的对话框。选择玩家后可在详情页操作，删除好友需要再次确认。最低框架版本升至 7.15.0。
+- Each page shows up to eight players. Select a player to see available actions. **Removing a friend through the dialog requires a second confirmation.** Cancel comes first on the confirmation page.
+- Panels show framed portraits and pixel stars. Use the page buttons to read long block reasons.
+
+### Optional resource pack
+
+Players may be asked to accept the panel resource pack when they next join. If they decline, they can still use plain dialogs. To disable panels, set `dialog-panel.mode` to `"off"` in the UltiTools configuration.
+
+### Custom translations
+
+Panels still use `social.gui.message`, `social.gui.teleport`, `social.gui.back`, `social.status.online` and `social.status.offline`. Under `social.gui.`, customize `friends` and `blocks` for list titles, `pending` for the request count, `since` for the friendship date and `again` for the unblock hint. Plain dialogs keep their existing keys.
+
+### 中文升级说明
+
+需要 UltiTools-API 7.15.0 或更高版本（`api-version: 71500`）。先升级 UltiTools，再停服、备份设置和数据、替换 UltiSocial JAR，最后启动服务器。从 4.0.4 升级无需修改设置或迁移已保存的数据。从更早版本（包括 4.0.0 以前的版本）升级时，请先按顺序阅读以下比当前版本新的章节：[2.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#200---2026-10-21)、[3.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#300---2026-12-07)、[4.0.0](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#400---2026-12-24)、[4.0.2](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#402---2026-12-25)、[4.0.3](https://github.com/UltiKits/UltiSocial/blob/v4.0.4/CHANGELOG.md#403---2026-12-26)。
+
+### 好友和黑名单对话框
+
+- 每页最多显示 8 名玩家，选择玩家后可在详情页操作。**在对话框中删除好友需要再次确认。** 确认页将“取消”放在首位。
+- 面板采用带相框的头像和像素星标。拉黑原因较长时，可用翻页按钮继续阅读。
+
+### 可选材质包
+
+玩家下次进服时可能会收到加载面板材质包的询问。拒绝后仍可使用普通对话框。要关闭面板，请在 UltiTools 配置中将 `dialog-panel.mode` 设为 `"off"`。
+
+### 自定义翻译
+
+面板沿用 `social.gui.message`、`social.gui.teleport`、`social.gui.back`、`social.status.online` 和 `social.status.offline`。在 `social.gui.` 下，可用 `friends` 和 `blocks` 设置好友列表和黑名单标题，用 `pending`、`since` 和 `again` 分别设置申请数、加好友日期和解除拉黑提示。普通对话框沿用原有键。
 
 ## [4.0.4] - 2026-12-26
 
