@@ -453,7 +453,7 @@ class SocialMenusTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en-US", "zh-CN"})
+    @ValueSource(strings = {"en-US", "zh-CN", "fr-FR"})
     void plainListColors(String locale) {
         viewer.setLocale(Locale.forLanguageTag(locale));
         for (int i = 0; i < 9; i++) {
@@ -466,6 +466,58 @@ class SocialMenusTest {
             menus.openFriends(viewer);
             steps().settle();
             assertThat(dialogs.current(viewer).orElseThrow().buttons()).hasSizeGreaterThanOrEqualTo(9);
+        }
+    }
+
+    @Test
+    void fallbackKeepsCustomBackLabelAndColor() throws Exception {
+        var dir = server.getPluginManager().getPlugin("UltiTools").getDataFolder().toPath()
+            .resolve("pluginConfig/UltiSocial/messages");
+        java.nio.file.Files.createDirectories(dir);
+        var file = dir.resolve("en.yml");
+        var original = java.nio.file.Files.exists(file) ? java.nio.file.Files.readAllBytes(file) : null;
+        try {
+            java.nio.file.Files.writeString(file, "social.gui.back: '<aqua>Home'\n");
+            assertThat(server.dispatchCommand(server.getConsoleSender(), "ul reload UltiSocial")).isTrue();
+            viewer.setLocale(Locale.FRANCE);
+            var back = messages.text("social.gui.back");
+            var expected = net.kyori.adventure.text.Component.text("Home", net.kyori.adventure.text.format.NamedTextColor.AQUA);
+            for (int i = 0; i < 30 && !messages.render(back, viewer).equals(expected); i++) steps().settle();
+            assertThat(messages.render(menus.dialog(viewer, back), viewer)).isEqualTo(expected);
+        } finally {
+            if (original == null) java.nio.file.Files.deleteIfExists(file);
+            else java.nio.file.Files.write(file, original);
+        }
+    }
+
+    @Test
+    void plainRemovalResultIsWhiteWhileChatStaysRed() {
+        linkedTarget();
+        module.getDataOperator(FriendshipData.class).insert(
+            FriendshipData.create(viewer.getUniqueId(), UUID.randomUUID(), "Other"));
+        try (var probe = new PanelProbe(menus, viewer, messages, true)) {
+            menus.openFriends(viewer);
+            steps().settle();
+            plainClick(dialogs.current(viewer).orElseThrow().buttons().stream()
+                .filter(name -> name.contains("Target")).findFirst().orElseThrow());
+            plainClick("Remove friend");
+            plainClick("Remove friend");
+            assertThat(dialogs.current(viewer).orElseThrow().body().toString()).contains("removed Target");
+            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.friend.removed"), string("player", "Target"));
+        }
+    }
+
+    @Test
+    void plainCooldownResultIsWhiteWhileChatStaysRed() {
+        linkedTarget();
+        friends.setTpCooldown(viewer.getUniqueId());
+        try (var probe = new PanelProbe(menus, viewer, messages, true)) {
+            menus.openFriends(viewer);
+            steps().settle();
+            plainClick(dialogs.current(viewer).orElseThrow().buttons().getFirst());
+            plainClick("Teleport");
+            assertThat(dialogs.current(viewer).orElseThrow().body().toString()).contains("30");
+            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.tp.cooldown"), number("seconds", 30));
         }
     }
 

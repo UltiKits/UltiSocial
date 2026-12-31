@@ -121,10 +121,11 @@ public class SocialMenus {
     private Text msg(String key, Arg... args) { return Text.of(messages.key(key), args); }
     private Text label(String key) { return msg("social.gui." + key); }
     // Compare the complete localized label, including style, before recoloring a shared default.
-    private Text dialog(Player viewer, Text source) {
+    Text dialog(Player viewer, Text source) {
         if (!(source instanceof Text.Translated key)) return source;
         var reference = messages.key("social.default." + key.key().path().substring("social.".length()));
-        if (!messages.isDefined(reference, viewer.locale())) return source;
+        // Check catalogue membership independently of the viewer’s fallback language.
+        if (!messages.isDefined(reference, Locale.ENGLISH)) return source;
         var rendered = messages.render(source, viewer);
         if (!rendered.equals(messages.render(Text.of(reference, key.args()), viewer))) return source;
         return Text.literal(rendered.color(NamedTextColor.WHITE));
@@ -303,7 +304,7 @@ public class SocialMenus {
             .option(ChoiceOption.builder(new Action(Op.REMOVE, e), label("remove")).tone(Tone.DANGER).build());
         boolean tp = friends.getConfig().isTpToFriendEnabled();
         if (tp) plain.option(new Action(Op.TP, e), label("teleport"));
-        if (s.status != null) plain.addBody(s.status);
+        if (s.status != null) plain.addBody(dialog(viewer, s.status));
         return CherryPanel.page(displayName(e), plain.build(), scope -> {
             var p = new CherryPanel<Action>(scope, 288, 144);
             p.header(label("profile"), presence(scope, msg(target == null ? "social.status.offline" : "social.status.online")));
