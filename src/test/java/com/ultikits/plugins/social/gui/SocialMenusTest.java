@@ -426,6 +426,24 @@ class SocialMenusTest {
     }
 
     // TestDialogs always prefers panels. Present the public fallback through the same page reducer.
+    @ParameterizedTest
+    @ValueSource(strings = {"Buddy", "0123456789012345678901234567890123456789"})
+    void plainProfileKeepsNicknameInBody(String nickname) {
+        String player = "Abcdefghijklmnop";
+        var row = FriendshipData.create(viewer.getUniqueId(), UUID.randomUUID(), player);
+        row.setNickname(nickname);
+        row.setFavorite(true);
+        module.getDataOperator(FriendshipData.class).insert(row);
+        try (var probe = new PanelProbe(menus, viewer, messages, true)) {
+            menus.openFriends(viewer);
+            steps().settle();
+            plainClick(dialogs.current(viewer).orElseThrow().buttons().getFirst());
+            var profile = dialogs.current(viewer).orElseThrow();
+            assertThat(profile.title()).hasSizeLessThanOrEqualTo(30).contains(player);
+            assertThat(profile.body().toString()).contains(nickname, "★");
+        }
+    }
+
     @Test
     void plainDialogsShareActionsAndConfirmation() {
         try (var probe = new PanelProbe(menus, viewer, messages, true)) {

@@ -273,8 +273,10 @@ public class SocialMenus {
         Entry e = s.selected;
         Player target = e.blocked ? null : Presence.find(viewer, e.id);
         var star = label(e.starred ? "unfavorite" : "favorite.add");
-        var plain = Choice.<Action>builder(name(e)).theme(Theme.DARK).option(new Action(Op.BACK, e), label("return"))
-            .addBody(date(e, false)).addBody(msg(target == null ? "social.status.offline" : "social.status.online"));
+        var plain = Choice.<Action>builder(e.alias == null ? name(e) : Text.plain(e.name)).theme(Theme.DARK)
+            .option(new Action(Op.BACK, e), label("return"));
+        if (e.alias != null) plain.addBody(name(e));
+        plain.addBody(date(e, false)).addBody(msg(target == null ? "social.status.offline" : "social.status.online"));
         Text world = target == null ? null : Text.plain(target.getWorld().getName());
         Text mode = target == null ? null : msg("social.gamemode." +
             target.getGameMode().name().toLowerCase(Locale.ROOT));
