@@ -5,10 +5,25 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
-## [Unreleased]
+## [5.1.0] - 2027-01-01
 
-- Plain friend and blacklist dialogs use white default headings, details and button labels for better contrast. Custom friend list titles and the panel palette stay unchanged.
-- 好友和黑名单的普通对话框默认使用白色标题、详情和按钮文字。自定义好友列表标题和面板配色保持不变。
+Requires UltiTools-API 7.15.0 or later. To upgrade from 5.0.0, stop the server, back up your settings and data, replace the UltiSocial JAR and restart the server. Your settings and saved data need no changes. For earlier versions, read the 5.0.0 section first.
+
+Plain friend and blacklist dialogs now use white headings, details and button labels by default for better contrast. Your custom friend list title and message overrides are preserved. The panel colors stay the same.
+
+### Custom translations
+
+The 15 new `social.default.*` keys provide reference styles for shared messages. Plain dialogs apply white text only when a shared message matches its reference, including formatting. Keep your overrides on the original keys.
+
+### 中文
+
+需要 UltiTools-API 7.15.0 或更高版本。从 5.0.0 升级时，请停服、备份设置和数据、更换 UltiSocial JAR，再启动服务器。设置和已保存的数据无需改动。从更早版本升级请先阅读 5.0.0 一节。
+
+好友和黑名单的普通对话框默认使用白色标题、详情和按钮文字，提高了文字对比度。自定义好友列表标题和自定义文案不会被覆盖，面板配色保持不变。
+
+### 自定义翻译
+
+新增的 15 个 `social.default.*` 键用作共用文案的样式参考。只有文案内容和格式都与参考值一致时，普通对话框才会将共用文案显示为白色。请继续使用原来的键自定义文案。
 
 ## [5.0.0] - 2026-12-31
 
