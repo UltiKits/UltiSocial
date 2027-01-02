@@ -24,11 +24,14 @@ final class CherryPanel<A> {
     static <A> Layout<A> page(Text title, Choice<A> plain, UiComponent<A> drawing) {
         var layout = Layout.<A>builder(title).theme(Theme.DARK).noTitle()
             .style(LayoutPart.PLATE, (style, state) -> style.fill(INK).border(0x57647d))
-            .style(LayoutPart.LEAVE, (style, state) -> style.fill(CARD).textColor(MUTED)
-                .border(0x0d1120).borderWidth(1).radius(0).bold(false))
+            .style(LayoutPart.LEAVE, (style, state) -> leave(style))
             .root(drawing);
         if (plain != null) layout.fallback(plain);
         return layout.build();
+    }
+
+    static Style.Builder leave(Style.Builder style) {
+        return style.fill(CARD).textColor(MUTED).border(0x0d1120).borderWidth(1).radius(0).bold(false);
     }
 
     void rect(int x, int y, int w, int h, int color) {
@@ -103,11 +106,12 @@ final class CherryPanel<A> {
 
     enum Kind { MAIN, QUIET, REMOVE, CONFIRM, FAVORITE }
 
+    /** Without an action, the button is grey and cannot be clicked. Say why next to it. */
     void button(int x, int y, int w, Text label, Kind kind, String key, A action) {
         var b = new CherryPanel<A>(scope, w, 18);
-        boolean primary = kind == Kind.MAIN, danger = kind == Kind.CONFIRM;
+        boolean off = action == null, primary = !off && kind == Kind.MAIN, danger = !off && kind == Kind.CONFIRM;
         b.tile(0, 0, w, 18, 0x0d1120);
-        b.tile(0, 0, w, 16, primary ? PINK : danger ? 0x60333f : kind == Kind.REMOVE ? CARD : 0x38435c);
+        b.tile(0, 0, w, 16, primary ? PINK : danger ? 0x60333f : off || kind == Kind.REMOVE ? CARD : 0x38435c);
         b.rect(2, 0, w - 4, 1, primary ? 0xffd8ed : danger ? RED : 0x57647d);
         b.rect(1, 15, w - 2, 1, primary ? 0xb5818f : danger ? 0x44242d : 0x283041);
         int inset = kind == Kind.FAVORITE ? 14 : 0;
@@ -116,8 +120,12 @@ final class CherryPanel<A> {
         int limit = w - inset - 6;
         FontSize size = scope.width(text, BODY, primary) > limit ? SMALL : BODY;
         int width = scope.width(text, size, primary);
-        int color = primary ? INK : danger ? 0xffcbc4 : kind == Kind.REMOVE ? RED : WHITE;
+        int color = off ? 0xafbcd4 : primary ? INK : danger ? 0xffcbc4 : kind == Kind.REMOVE ? RED : WHITE;
         b.canvas.at((w + inset - Math.min(width, limit)) / 2, 5, bounded(Math.clamp(width, 1, limit), text, size, color, primary, false));
+        if (off) {
+            canvas.at(x, y-5, b.canvas.build());
+            return;
+        }
         var target = Node.target(text, action, b.canvas.build()).key(key);
         canvas.at(x, y-5, width > limit ? target.hint(label) : target);
     }

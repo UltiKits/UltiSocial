@@ -43,7 +43,7 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 | `/friend remove <玩家>` | 删除好友 | `ultisocial.use` |
 | `/friend tp <好友>` | 传送到好友位置 | `ultisocial.use` |
 | `/friend msg <好友> <消息>` | 向好友发送私聊 | `ultisocial.use` |
-| `/friend requests` | 查看待处理请求 | `ultisocial.use` |
+| `/friend requests` | 打开好友请求页，接受或拒绝 | `ultisocial.use` |
 | `/friend block <玩家>` | 将玩家加入黑名单 | `ultisocial.use` |
 | `/friend unblock <玩家>` | 将玩家移出黑名单 | `ultisocial.use` |
 | `/friend blocklist` | 打开黑名单 GUI | `ultisocial.use` |
@@ -54,8 +54,12 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 ### 好友列表 (`/friend`)
 
 每页最多 8 人。安装界面资源包后，好友卡片显示头像、在线状态和收藏星标。没有资源包时使用普通对话框，操作相同。好友和黑名单的普通对话框默认用白字显示标题、详情和按钮，保留原版文字阴影。自定义好友列表标题沿用服主设置的颜色。
-选择好友查看添加时间、在线好友所在世界和游戏模式。详情页可以传送、查看私聊指引、收藏或取消收藏。删除好友需再次确认，返回时保留原页码。
+选择好友查看添加时间、在线好友所在世界和游戏模式。详情页可以传送、写私聊、收藏或取消收藏。好友离线时不能私聊。删除好友需再次确认，返回时保留原页码。
 有待处理的请求时，选择请求按钮查看列表。
+
+### 好友请求 (`/friend requests`)
+
+收到请求时不会自动弹窗。聊天栏的消息末尾有「查看请求」按钮，点击后打开请求窗口，可以接受或拒绝。关闭窗口不会答复，请求到期后窗口自动关闭。`/friend accept` 和 `/friend deny` 照旧可用。
 
 ### 对你隐藏的好友 / Friends hidden from you
 

@@ -269,10 +269,8 @@ class HiddenFriendTest {
         assertThat(viewer.getLocation()).isEqualTo(start);
         assertThat(friends.canTeleport(viewer.getUniqueId())).isTrue();
 
-        dialogs.clickKey(viewer, new DialogSteps(dialogs, time, viewer).key("MSG"));
-        new DialogSteps(dialogs, time, viewer).settle();
-        reply(viewer, "social.friend.not.online", string("player", "Friend"));
-        assertThat(dialogs.current(viewer)).isEmpty();
+        assertThat(dialogs.layout(viewer).orElseThrow().targets()).noneMatch(t -> t.key().startsWith("MSG"));
+        assertThat(dialogs.layout(viewer).orElseThrow().lines()).contains("You can send a message once they are online");
         assertThat(viewer.nextComponentMessage()).isNull();
     }
 
@@ -283,7 +281,7 @@ class HiddenFriendTest {
         time.advanceTicks(1);
         dialogs.clickKey(witness, new DialogSteps(dialogs, time, witness).key("MSG"));
         new DialogSteps(dialogs, time, viewer).settle();
-        reply(witness, "social.msg.use.command", string("player", "Friend"));
+        assertThat(dialogs.current(witness).orElseThrow().title()).isEqualTo("Message Friend");
         details(witness, false);
         time.advanceTicks(1);
         dialogs.clickKey(witness, new DialogSteps(dialogs, time, witness).key("TP"));
@@ -360,7 +358,10 @@ class HiddenFriendTest {
         friends.removeFriend(viewer, "Friend");
         assertThat(friends.sendRequest(friend, viewer)).isTrue();
         makeAbsent(absence);
-        assertThat(run(viewer, "requests")).contains(line(viewer, "social.requests.entry", string("player", "Friend")));
+        assertThat(run(viewer, "requests Friend")).isEmpty();
+        var window = new DialogSteps(dialogs, time, viewer);
+        window.settle();
+        assertThat(window.layout().lines()).contains("Friend", "Wants to be your friend");
         assertThat(run(viewer, "accept Friend"))
             .containsExactly(line(viewer, "social.friend.added", string("player", "Friend")));
         assertThat(friends.areFriends(viewer.getUniqueId(), friend.getUniqueId())).isTrue();

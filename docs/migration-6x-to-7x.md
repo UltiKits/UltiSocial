@@ -62,13 +62,10 @@ Dialogs replace the old inventory click hints. Omit those overrides, the separat
 | `social.status.online` | `&a● 在线` | `&a● Online` |
 | `social.status.offline` | `&7○ 离线` | `&7○ Offline` |
 | `social.requests.empty` | `&e你没有待处理的好友请求` | `&eYou have no pending friend requests` |
-| `social.requests.header` | `&6=== 好友请求 ===` | `&6=== Friend Requests ===` |
-| `social.requests.entry` | `&e- &f{PLAYER} &7(点击接受: /friend accept {PLAYER})` | `&e- &f{PLAYER} &7(to accept: /friend accept {PLAYER})` |
 | `social.friend.not.online` | `&c{PLAYER} 不在线！` | `&c{PLAYER} is not online!` |
 | `social.msg.empty` | `&c请输入要发送的消息！用法: /friend msg <好友> <消息>` | `&cEnter a message to send! Usage: /friend msg <friend> <message>` |
 | `social.msg.received` | `&f{SENDER} &7→ &f你: &r` | `&f{SENDER} &7→ &fyou: &r` |
 | `social.msg.sent` | `&f你 &7→ &f{RECEIVER}: &r` | `&fyou &7→ &f{RECEIVER}: &r` |
-| `social.msg.use.command` | `&e请使用命令发送私聊: &f/friend msg {PLAYER} <消息>` | `&eUse the command to send a private message: &f/friend msg {PLAYER} <message>` |
 | `social.unblock.failed` | `&c解除拉黑失败！` | `&cCould not unblock that player!` |
 | `social.gui.world` | `&7世界: &f{WORLD}` | `&7World: &f{WORLD}` |
 | `social.gui.mode` | `&7模式: &f{MODE}` | `&7Mode: &f{MODE}` |

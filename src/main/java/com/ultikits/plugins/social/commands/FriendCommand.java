@@ -119,17 +119,13 @@ public class FriendCommand extends BaseCommandExecutor {
     
     @CmdMapping(format = "requests")
     public void viewRequests(@CmdSender Player player) {
-        List<FriendRequest> requests = friendService.getPendingRequests(player.getUniqueId());
-        
-        if (requests.isEmpty()) {
-            messages.send(player, messages.key("social.requests.empty"));
-            return;
-        }
-        
-        messages.send(player, messages.key("social.requests.header"));
-        for (FriendRequest request : requests) {
-            messages.send(player, messages.key("social.requests.entry"), Arg.string("player", request.getSenderName()));
-        }
+        menus.openRequests(player);
+    }
+
+    /** The button in the chat notice opens the request it belongs to. */
+    @CmdMapping(format = "requests <player>")
+    public void viewRequest(@CmdSender Player player, @CmdParam("player") String senderName) {
+        menus.openRequest(player, senderName);
     }
     
     // ==================== Teleport Commands ====================
@@ -182,28 +178,8 @@ public class FriendCommand extends BaseCommandExecutor {
             return;
         }
 
-        Player target = Presence.find(sender, friendUuid);
-        if (target == null) {
-            messages.send(sender, messages.key("social.friend.not.online"), Arg.string("player", friendName));
-            return;
-        }
-        
-        String message = String.join(" ", messageParts).trim();
-
-        if (message.isEmpty() || message.chars()
-                .allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
-            messages.send(sender, messages.key("social.msg.empty"));
-            return;
-        }
-        
-        // The player's own words are appended after the catalogue text, never passed through it: a
-        // colour code or a placeholder-shaped token typed by a player stays exactly as typed.
-        Arg prefix = Arg.text("prefix", Text.of(messages.key("social.msg.prefix")));
-        Arg body = Arg.string("message", message);
-        messages.send(target, messages.key("social.msg.received"), prefix, body,
-            Arg.string("sender", sender.getName()));
-        messages.send(sender, messages.key("social.msg.sent"), prefix, body,
-            Arg.string("receiver", target.getName()));
+        messages.send(sender, friendService.sendPrivateMessage(
+            sender, friendUuid, friendName, String.join(" ", messageParts)).text());
     }
     
     // ==================== Blacklist Commands ====================
@@ -348,6 +324,7 @@ public class FriendCommand extends BaseCommandExecutor {
                     
                 case "accept":
                 case "deny":
+                case "requests":
                     // Pending request senders
                     for (FriendRequest req : friendService.getPendingRequests(player.getUniqueId())) {
                         suggestions.add(req.getSenderName());

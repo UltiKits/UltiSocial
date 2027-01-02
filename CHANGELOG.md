@@ -7,12 +7,24 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `/friend requests` and the requests button on the friend list open a page with the received requests. Select one to accept or deny it. The chat line about a new request ends with the time left and a `[View request]` button. Nothing opens by itself, and closing the window leaves the request pending.
+- Write a private message from a friend's profile. It follows the same rules as `/friend msg`.
+
 ### Changed
 
+- While a friend is offline, the Message button on their profile is grey and the reason is shown.
+- `/friend requests` no longer lists the requests in chat.
+- Remove overrides for these 3 retired keys: `social.msg.use.command`, `social.requests.header`, `social.requests.entry`. `social.gui.message` is now the label of the button that opens the message form.
 - English text says "blocklist" everywhere. Some lines said "blacklist". Message keys, settings and stored data keep their names.
 
 ### 中文
 
+- `/friend requests` 和好友列表里的请求按钮会打开好友请求页，选择一条即可接受或拒绝。收到请求时，聊天消息末尾显示剩余时间和「查看请求」按钮。窗口不会自动弹出，关闭窗口后请求仍然有效。
+- 可以在好友名片里直接写私聊，规则与 `/friend msg` 相同。好友离线时按钮变灰并说明原因。
+- `/friend requests` 不再在聊天栏列出请求。
+- 请删除以下 3 个已停用的翻译键的自定义项：`social.msg.use.command`、`social.requests.header`、`social.requests.entry`。`social.gui.message` 现在是打开私聊输入框的按钮文字。
 - 英文界面统一使用 blocklist 一词，此前有几处写作 blacklist。消息键、配置项和已保存的数据名称不变。
 
 ## [5.1.0] - 2027-01-01

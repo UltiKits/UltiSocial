@@ -18,6 +18,9 @@ import com.ultikits.ultitools.scheduling.Scheduler;
 import com.ultikits.ultitools.services.TeleportService;
 import com.ultikits.ultitools.text.Arg;
 import com.ultikits.ultitools.text.Messages;
+import com.ultikits.ultitools.text.Text;
+
+import net.kyori.adventure.text.event.ClickEvent;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -92,10 +95,19 @@ public class FriendService {
         }
     }
     
+    /** What to tell the player who acted, and whether the action was carried out. */
+    public record Reply(boolean done, Text text) {}
+
+    private boolean tell(Player player, Reply reply) {
+        messages.send(player, reply.text());
+        return reply.done();
+    }
+
     /**
-     * Send a friend request.
+     * Send a friend request. Sending, answering and blocking exclude each other: the request window answers
+     * from a background thread while commands run on the server thread.
      */
-    public boolean sendRequest(Player sender, Player receiver) {
+    public synchronized boolean sendRequest(Player sender, Player receiver) {
         UUID senderUuid = sender.getUniqueId();
         UUID receiverUuid = receiver.getUniqueId();
         
@@ -140,7 +152,7 @@ public class FriendService {
             senderRequests.removeIf(req -> req.getSender().equals(receiverUuid) && req.isExpired(timeout, now));
             for (FriendRequest req : senderRequests) {
                 if (req.getSender().equals(receiverUuid)) {
-                    return acceptValidRequest(sender, receiver.getName(), senderRequests, req, now);
+                    return tell(sender, acceptValidRequest(sender, receiver, receiver.getName(), senderRequests, req, now));
                 }
             }
         }
@@ -151,16 +163,48 @@ public class FriendService {
         messages.send(sender, ConfigTextDefaults.REQUEST_SENT_MESSAGE.player(
             messages, config.getRequestSentMessage(), receiver.getName()));
         
-        messages.send(receiver, ConfigTextDefaults.REQUEST_RECEIVED_MESSAGE.player(
-            messages, config.getRequestReceivedMessage(), sender.getName()));
+        messages.send(receiver, requestNotice(receiver, sender.getName(), timeout));
         
         return true;
+    }
+
+    /** One chat line: who asks, how long the request stays and a button that opens it. */
+    private Text requestNotice(Player receiver, String senderName, int seconds) {
+        var view = messages.render(messages.key("social.request.view"), receiver)
+            .clickEvent(ClickEvent.runCommand("/friend requests " + senderName));
+        return Text.of(messages.key("social.request.notice"),
+            Arg.text("message", ConfigTextDefaults.REQUEST_RECEIVED_MESSAGE.player(
+                messages, config.getRequestReceivedMessage(), senderName)),
+            Arg.number("seconds", seconds), Arg.component("view", view));
+    }
+
+    /** Milliseconds until a request sent at this time expires; negative once it has. */
+    public long requestMillisLeft(long sentAt) {
+        return config.getRequestTimeout() * 1000L - (clock.millis() - sentAt);
+    }
+
+    /**
+     * Answer exactly the request that the player saw: a newer one from the same sender is another request.
+     *
+     * @param sender the sender if online, looked up by the caller on the server thread
+     */
+    public synchronized Reply answerRequest(Player receiver, Player sender, UUID senderUuid, long sentAt, boolean accept) {
+        List<FriendRequest> requests = pendingRequests.getOrDefault(receiver.getUniqueId(), List.of());
+        long now = clock.millis();
+        FriendRequest request = requests.stream()
+            .filter(req -> req.getSender().equals(senderUuid) && req.getTimestamp() == sentAt)
+            .filter(req -> !req.isExpired(config.getRequestTimeout(), now)).findFirst().orElse(null);
+        if (request == null) {
+            return new Reply(false, Text.of(messages.key("social.request.expired")));
+        }
+        return accept ? acceptUnlessBlocked(receiver, sender, request.getSenderName(), requests, request, now)
+            : denyPending(requests, request, request.getSenderName());
     }
     
     /**
      * Accept a friend request.
      */
-    public boolean acceptRequest(Player receiver, String senderName) {
+    public synchronized boolean acceptRequest(Player receiver, String senderName) {
         UUID receiverUuid = receiver.getUniqueId();
         List<FriendRequest> requests = pendingRequests.get(receiverUuid);
         
@@ -182,17 +226,21 @@ public class FriendService {
             messages.send(receiver, messages.key("social.request.expired"));
             return false;
         }
-        if (isRequestBlocked(receiverUuid, request.getSender())) {
-            messages.send(receiver, ConfigTextDefaults.BLOCKED_MESSAGE.player(
-                messages, config.getBlockedMessage(), request.getSenderName()));
-            return false;
-        }
-        
-        return acceptValidRequest(receiver, senderName, requests, request, now);
+        return tell(receiver, acceptUnlessBlocked(receiver, Bukkit.getPlayer(request.getSender()), senderName,
+            requests, request, now));
     }
 
-    private boolean acceptValidRequest(Player receiver, String senderName, List<FriendRequest> requests,
-                                       FriendRequest request, long now) {
+    private Reply acceptUnlessBlocked(Player receiver, Player sender, String senderName,
+                                      List<FriendRequest> requests, FriendRequest request, long now) {
+        if (isRequestBlocked(receiver.getUniqueId(), request.getSender())) {
+            return new Reply(false, ConfigTextDefaults.BLOCKED_MESSAGE.player(
+                messages, config.getBlockedMessage(), request.getSenderName()));
+        }
+        return acceptValidRequest(receiver, sender, senderName, requests, request, now);
+    }
+
+    private Reply acceptValidRequest(Player receiver, Player sender, String senderName,
+                                     List<FriendRequest> requests, FriendRequest request, long now) {
         UUID receiverUuid = receiver.getUniqueId();
         // A previous commit may have succeeded without returning confirmation.
         UUID senderUuid = request.getSender();
@@ -202,19 +250,16 @@ public class FriendService {
         boolean reverse = sending.stream().anyMatch(row -> receiverUuid.toString().equals(row.getFriendUuid()));
         if (forward != reverse) {
             // Leave historical one-way records for review.
-            messages.send(receiver, ConfigTextDefaults.ALREADY_FRIENDS_MESSAGE.player(
+            return new Reply(false, ConfigTextDefaults.ALREADY_FRIENDS_MESSAGE.player(
                 messages, config.getAlreadyFriendsMessage(), senderName));
-            return false;
         }
         if (!forward) {
             if (receiving.size() >= config.getMaxFriends()) {
-                messages.send(receiver, ConfigTextDefaults.MAX_FRIENDS_MESSAGE.text(messages, config.getMaxFriendsMessage()));
-                return false;
+                return new Reply(false, ConfigTextDefaults.MAX_FRIENDS_MESSAGE.text(messages, config.getMaxFriendsMessage()));
             }
             if (sending.size() >= config.getMaxFriends()) {
-                messages.send(receiver, messages.key("social.sender.friends.full"),
-                    Arg.string("player", request.getSenderName()));
-                return false;
+                return new Reply(false, Text.of(messages.key("social.sender.friends.full"),
+                    Arg.string("player", request.getSenderName())));
             }
         }
 
@@ -230,23 +275,18 @@ public class FriendService {
         }
         requests.remove(request);
 
-        // Notify both players
-        messages.send(receiver, ConfigTextDefaults.FRIEND_ADDED_MESSAGE.player(
-            messages, config.getFriendAddedMessage(), senderName));
-        
-        Player sender = Bukkit.getPlayer(request.getSender());
         if (sender != null) {
             messages.send(sender, ConfigTextDefaults.FRIEND_ADDED_MESSAGE.player(
                 messages, config.getFriendAddedMessage(), receiver.getName()));
         }
-        
-        return true;
+        return new Reply(true, ConfigTextDefaults.FRIEND_ADDED_MESSAGE.player(
+            messages, config.getFriendAddedMessage(), senderName));
     }
     
     /**
      * Deny a friend request.
      */
-    public boolean denyRequest(Player receiver, String senderName) {
+    public synchronized boolean denyRequest(Player receiver, String senderName) {
         UUID receiverUuid = receiver.getUniqueId();
         List<FriendRequest> requests = pendingRequests.get(receiverUuid);
         
@@ -268,12 +308,13 @@ public class FriendService {
             return false;
         }
         
+        return tell(receiver, denyPending(requests, request, senderName));
+    }
+
+    private Reply denyPending(List<FriendRequest> requests, FriendRequest request, String senderName) {
         requests.remove(request);
-        
-        messages.send(receiver, ConfigTextDefaults.REQUEST_DENIED_MESSAGE.player(
+        return new Reply(true, ConfigTextDefaults.REQUEST_DENIED_MESSAGE.player(
             messages, config.getRequestDeniedMessage(), senderName));
-        
-        return true;
     }
     
     private List<FriendshipData> matchingFriends(List<FriendshipData> friends, String name) {
@@ -318,6 +359,38 @@ public class FriendService {
         messages.send(player, ConfigTextDefaults.BLOCKED_MESSAGE.player(
             messages, config.getBlockedMessage(), friendName));
         return true;
+    }
+
+    /** The longest text that fits into {@code /friend msg <16 characters> <message>}. */
+    public static final int MAX_MESSAGE_LENGTH = 228;
+
+    /**
+     * The message as it is sent, empty if nothing readable is left. Chat commands cannot contain control
+     * characters or section signs, but the input of a dialog can: they would forge lines and colors.
+     */
+    public static String messageBody(String typed) {
+        String body = typed.replaceAll("[\\p{Cntrl}\u2028\u2029\u00a7]+", " ").trim();
+        return body.chars().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c)) ? "" : body;
+    }
+
+    /** Sends a private message. The caller has already checked the friendship and both block directions. */
+    public Reply sendPrivateMessage(Player sender, UUID friendUuid, String friendName, String typed) {
+        Player target = Presence.find(sender, friendUuid);
+        if (target == null) {
+            return new Reply(false, Text.of(messages.key("social.friend.not.online"), Arg.string("player", friendName)));
+        }
+        String message = messageBody(typed);
+        if (message.isEmpty()) {
+            return new Reply(false, Text.of(messages.key("social.msg.empty")));
+        }
+        // The player's own words are appended after the catalogue text, never passed through it: a
+        // colour code or a placeholder-shaped token typed by a player stays exactly as typed.
+        Arg prefix = Arg.text("prefix", Text.of(messages.key("social.msg.prefix")));
+        Arg body = Arg.string("message", message);
+        messages.send(target, messages.key("social.msg.received"), prefix, body,
+            Arg.string("sender", sender.getName()));
+        return new Reply(true, Text.of(messages.key("social.msg.sent"), prefix, body,
+            Arg.string("receiver", target.getName())));
     }
 
     /**
@@ -662,7 +735,7 @@ public class FriendService {
      * @param reason Optional reason for blocking
      * @return true if successfully blocked
      */
-    public boolean addToBlacklist(UUID blockerUuid, UUID blockedUuid, String blockedName, String reason) {
+    public synchronized boolean addToBlacklist(UUID blockerUuid, UUID blockedUuid, String blockedName, String reason) {
         // Check if already blocked
         if (isBlockedBy(blockerUuid, blockedUuid)) {
             return false;

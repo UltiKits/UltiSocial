@@ -177,7 +177,15 @@ class BlockedFriendTest {
         assertThat(run(viewer, "tp Friend")).containsExactly(custom);
         assertThat(run(viewer, "msg Friend hi")).containsExactly(custom);
         assertThat(clickFriend(MenuButton.TP)).containsExactly(custom);
-        assertThat(clickFriend(MenuButton.MSG)).containsExactly(custom);
+        blockRows.getAll().forEach(row -> blockRows.delById(row.getId()));
+        friends.clearCache(viewer.getUniqueId());
+        friends.clearCache(friend.getUniqueId());
+        openMessage();
+        block(blocker);
+        dialogs.submit(viewer, java.util.Map.of("message", "hi"));
+        new DialogSteps(dialogs, time, viewer).settle();
+        assertThat(lines(viewer)).containsExactly(custom);
+        assertThat(friend.nextComponentMessage()).isNull();
     }
 
     @ParameterizedTest
@@ -228,7 +236,8 @@ class BlockedFriendTest {
         Mockito.verify(failing, Mockito.atLeastOnce()).query();
         assertThat(replies).doesNotContain(
             line(viewer, "social.tp.success", string("player", "Friend")),
-            line(viewer, "social.msg.use.command", string("player", "Friend")));
+            blockedReply());
+        assertThat(dialogs.current(viewer)).isEmpty();
         assertThat(viewer.getLocation()).isEqualTo(start);
         assertThat(friend.nextComponentMessage()).isNull();
         assertThat(friends.canTeleport(viewer.getUniqueId())).isTrue();
@@ -267,14 +276,12 @@ class BlockedFriendTest {
         block(blocker);
         become(presence);
         var start = viewer.getLocation();
-        for (var kind : List.of(MenuButton.TP, MenuButton.MSG)) {
-            menus.openFriends(viewer);
-            time.advanceTicks(1);
-            click(kind);
-            time.advanceTicks(3);
-            assertThat(lines(viewer)).as(kind.name()).containsExactly(blockedReply());
-            assertThat(dialogs.current(viewer)).isEmpty();
-        }
+        menus.openFriends(viewer);
+        time.advanceTicks(1);
+        click(MenuButton.TP);
+        time.advanceTicks(3);
+        assertThat(lines(viewer)).containsExactly(blockedReply());
+        assertThat(dialogs.current(viewer)).isEmpty();
         assertThat(viewer.getLocation()).isEqualTo(start);
         assertThat(friends.canTeleport(viewer.getUniqueId())).isTrue();
     }
@@ -368,7 +375,6 @@ class BlockedFriendTest {
         run(viewer, "tp Friend");
         run(viewer, "msg Friend hi");
         clickFriend(MenuButton.TP);
-        clickFriend(MenuButton.MSG);
         clickFriend(MenuButton.STAR);
         assertThat(friendRowsBetween()).isEqualTo(2);
         assertThat(blockRows.getAll()).hasSize(1);
@@ -549,12 +555,21 @@ class BlockedFriendTest {
         steps.settle();
         steps.click("open-" + friend.getUniqueId());
         if (kind == MenuButton.TP) {
-            assertThat(steps.layout().targets()).noneMatch(t -> t.key().startsWith("TP"));
+            assertThat(steps.layout().targets()).noneMatch(t -> t.key().startsWith("TP") || t.key().startsWith("MSG"));
             steps.plainTeleport(menus, messages);
             return;
         }
         steps.click(kind.name());
         if (kind == MenuButton.REMOVE) steps.answer(true);
+    }
+
+    private void openMessage() {
+        menus.openFriends(viewer);
+        var steps = new DialogSteps(dialogs, time, viewer);
+        steps.settle();
+        steps.click("open-" + friend.getUniqueId());
+        steps.click("MSG");
+        time.advance(java.time.Duration.ofSeconds(1));
     }
 
     private void drainAll() {

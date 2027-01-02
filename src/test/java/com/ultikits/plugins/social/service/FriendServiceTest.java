@@ -1,5 +1,6 @@
 package com.ultikits.plugins.social.service;
 
+import com.ultikits.plugins.social.RequestNotice;
 import com.ultikits.plugins.social.SocialTestLog;
 import com.ultikits.plugins.social.UltiSocial;
 import com.ultikits.plugins.social.util.ConsoleText;
@@ -283,7 +284,7 @@ class FriendServiceTest {
             assertMessage(player, "social.request.sent", Arg.string("player", "TestFriend"));
 
             // Receiver gets notification
-            assertMessage(friend, "social.request.received", Arg.string("player", "TestPlayer"));
+            RequestNotice.assertNext(messages, friend, "TestPlayer");
         }
 
         @Test

@@ -51,7 +51,9 @@ public final class PanelProbe implements AutoCloseable {
                     }
                     check(layout, scope);
                     var oversized = TestLayout.scope(layout, player.locale(), text ->
-                        text.getClass() == com.ultikits.ultitools.text.Text.plain("").getClass()
+                        // The labels of the framework's own form buttons are not ours to lengthen.
+                        !(text instanceof com.ultikits.ultitools.text.Text.Translated own)
+                                || !own.key().namespace().equals(messages.namespace())
                             ? messages.render(text, player)
                             : net.kyori.adventure.text.Component.text("&n&o§mLong\n" + "W".repeat(100)));
                     var large = TestLayout.record(layout, oversized);
@@ -59,7 +61,7 @@ public final class PanelProbe implements AutoCloseable {
                     assertThat(large.targets().stream().filter(t -> t.clickable()).map(t -> t.key()).toList())
                         .isEqualTo(TestLayout.record(layout, scope).targets().stream()
                             .filter(t -> t.clickable()).map(t -> t.key()).toList());
-                    return plain ? TestLayout.plainPages(layout, scope).getFirst() : layout;
+                    return plain && !(layout.root() instanceof FormPage<?>) ? TestLayout.plainPages(layout, scope).getFirst() : layout;
                 }).onAsync(page::on).show(original, player);
             }).when(proxy).page(eq(player), any());
             field.set(menus, proxy);
@@ -78,7 +80,10 @@ public final class PanelProbe implements AutoCloseable {
         assertThat(leave.fill()).isEqualTo(0x252c41);
         assertThat(leave.textColor()).isEqualTo(0xc0c9df);
         assertThat(leave.topLeftRadius()).isZero();
-        var root = (Node.Stack<?>) ((UiComponent<?>) layout.root()).build(scope);
+        var page = (Node.Stack<?>) ((UiComponent<?>) layout.root()).build(scope);
+        // A form keeps its drawn part in the header. The inputs and buttons below it are native.
+        var root = layout.root() instanceof FormPage<?> form
+            ? (Node.Stack<?>) ((UiComponent<?>) form.header()).build(scope) : page;
         assertThat(root.width()).isEqualTo(288);
         assertThat(root.height()).isLessThanOrEqualTo(162);
         assertThat(root.layers()).anyMatch(layer -> layer.child() instanceof Node.Icon<?> icon

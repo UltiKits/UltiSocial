@@ -281,7 +281,7 @@ class SocialMenusTest {
         drain();
         assertThat(friends.sendRequest(requester, viewer)).isTrue();
         new MessageAssertions(messages).assertMessage(requester, messages.key("social.request.sent"), string("player", "Viewer"));
-        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.request.received"), string("player", "Requester"));
+        com.ultikits.plugins.social.RequestNotice.assertNext(messages, viewer, "Requester");
     }
 
     @ParameterizedTest
@@ -364,13 +364,12 @@ class SocialMenusTest {
         drain();
         steps().click("requests");
         if (expired) {
-            assertThat(steps().layout().targets()).noneMatch(t -> "requests".equals(t.key()));
-            assertThat(viewer.nextComponentMessage()).isNull();
+            assertThat(steps().layout().lines()).contains("You have no pending friend requests");
+            assertThat(steps().layout().targets()).noneMatch(t -> t.key().startsWith("open-"));
         } else {
-            assertThat(dialogs.current(viewer)).isEmpty();
-            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.requests.header"));
-            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.requests.entry"), string("player", "Requester"));
+            assertThat(steps().layout().targets().toString()).contains("Requester");
         }
+        assertThat(viewer.nextComponentMessage()).isNull();
     }
 
     @ParameterizedTest

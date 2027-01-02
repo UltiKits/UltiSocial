@@ -158,17 +158,12 @@ class FriendCommandTest {
     }
 
     @Test
-    void listAndRequestsDistinguishEmptyFromPopulated() {
+    void listDistinguishesEmptyFromPopulated() {
         run(player, "list");
         reply(player, "social.list.empty");
-        run(player, "requests");
-        reply(player, "social.requests.empty");
         run(target, "add Tester");
         reply(target, "social.request.sent", string("player", "Tester"));
-        reply(player, "social.request.received", string("player", "Target"));
-        run(player, "requests");
-        reply(player, "social.requests.header");
-        reply(player, "social.requests.entry", string("player", "Target"));
+        com.ultikits.plugins.social.RequestNotice.assertNext(messages, player, "Target");
         run(player, "accept Target");
         reply(player, "social.friend.added", string("player", "Target"));
         reply(target, "social.friend.added", string("player", "Tester"));
@@ -197,7 +192,7 @@ class FriendCommandTest {
         run(player, "add &a<red>");
         reply(player, "social.player.not.online", string("player", "&a<red>"));
         run(target, "add Tester");
-        reply(player, "social.request.received", string("player", "Target"));
+        com.ultikits.plugins.social.RequestNotice.assertNext(messages, player, "Target");
         run(player, "deny Target");
         reply(player, "social.request.denied", string("player", "Target"));
         assertThat(friends.getPendingRequests(player.getUniqueId())).isEmpty();
