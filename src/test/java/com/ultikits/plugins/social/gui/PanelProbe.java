@@ -15,6 +15,7 @@ public final class PanelProbe implements AutoCloseable {
     private final SocialMenus menus;
     private final Field field;
     private final UiService original;
+    private volatile Drawn drawn;
 
     public PanelProbe(SocialMenus menus, Player player, Messages messages, boolean plain) {
         this.menus = menus;
@@ -50,6 +51,7 @@ public final class PanelProbe implements AutoCloseable {
                         }
                     }
                     check(layout, scope);
+                    drawn = Drawn.of(layout, scope);
                     var oversized = TestLayout.scope(layout, player.locale(), text ->
                         // The labels of the framework's own form buttons are not ours to lengthen.
                         !(text instanceof com.ultikits.ultitools.text.Text.Translated own)
@@ -62,11 +64,14 @@ public final class PanelProbe implements AutoCloseable {
                         .isEqualTo(TestLayout.record(layout, scope).targets().stream()
                             .filter(t -> t.clickable()).map(t -> t.key()).toList());
                     return plain && !(layout.root() instanceof FormPage<?>) ? TestLayout.plainPages(layout, scope).getFirst() : layout;
-                }).onAsync(page::on).show(original, player);
+                }).onAsync(page::on).labels(page.labels()).show(original, player);
             }).when(proxy).page(eq(player), any());
             field.set(menus, proxy);
         } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
     }
+
+    /** The newest page. */
+    Drawn drawn() { return drawn; }
 
     private static void checkColors(net.kyori.adventure.text.Component component) {
         if (component.color() != null) {

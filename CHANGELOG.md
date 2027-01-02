@@ -9,21 +9,25 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `/friend requests` and the requests button on the friend list open a page with the received requests. Select one to accept or deny it. The chat line about a new request ends with the time left and a `[View request]` button. Nothing opens by itself, and closing the window leaves the request pending.
+- `/friend requests` and the requests button on the friend list open a page with the received requests. Select one to accept or deny it. The chat line about a new request ends with the time left and a `[View request]` button. The stock text of `social.request.received` no longer names the command, which is now in the button's hover text (`social.request.hint`). Nothing opens by itself, and closing the window leaves the request pending.
 - Write a private message from a friend's profile. It follows the same rules as `/friend msg`.
 
 ### Changed
 
 - While a friend is offline, the Message button on their profile is grey and the reason is shown.
 - `/friend requests` no longer lists the requests in chat.
+- Results of an action appear in a bar of their own. The title and counts stay in the header.
+- Plain dialogs: the profile shows its buttons in two columns, and the last button of every dialog reads "Leave".
 - Remove overrides for these 3 retired keys: `social.msg.use.command`, `social.requests.header`, `social.requests.entry`. `social.gui.message` is now the label of the button that opens the message form.
 - English text says "blocklist" everywhere. Some lines said "blacklist". Message keys, settings and stored data keep their names.
 
 ### 中文
 
-- `/friend requests` 和好友列表里的请求按钮会打开好友请求页，选择一条即可接受或拒绝。收到请求时，聊天消息末尾显示剩余时间和「查看请求」按钮。窗口不会自动弹出，关闭窗口后请求仍然有效。
+- `/friend requests` 和好友列表里的请求按钮会打开好友请求页，选择一条即可接受或拒绝。收到请求时，聊天消息末尾显示剩余时间和「查看请求」按钮。`social.request.received` 的默认文案不再写命令，命令改在按钮的悬停文字里（`social.request.hint`）。窗口不会自动弹出，关闭窗口后请求仍然有效。
 - 可以在好友名片里直接写私聊，规则与 `/friend msg` 相同。好友离线时按钮变灰并说明原因。
 - `/friend requests` 不再在聊天栏列出请求。
+- 操作结果单独显示在一条结果条里，页眉的标题和数量保留。
+- 普通对话框：好友名片的按钮排成两列，每个对话框最后一个按钮统一为「离开」。
 - 请删除以下 3 个已停用的翻译键的自定义项：`social.msg.use.command`、`social.requests.header`、`social.requests.entry`。`social.gui.message` 现在是打开私聊输入框的按钮文字。
 - 英文界面统一使用 blocklist 一词，此前有几处写作 blacklist。消息键、配置项和已保存的数据名称不变。
 

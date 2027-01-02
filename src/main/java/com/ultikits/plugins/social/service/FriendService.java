@@ -21,6 +21,7 @@ import com.ultikits.ultitools.text.Messages;
 import com.ultikits.ultitools.text.Text;
 
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -171,7 +172,9 @@ public class FriendService {
     /** One chat line: who asks, how long the request stays and a button that opens it. */
     private Text requestNotice(Player receiver, String senderName, int seconds) {
         var view = messages.render(messages.key("social.request.view"), receiver)
-            .clickEvent(ClickEvent.runCommand("/friend requests " + senderName));
+            .clickEvent(ClickEvent.runCommand("/friend requests " + senderName))
+            .hoverEvent(HoverEvent.showText(messages.render(
+                messages.key("social.request.hint"), receiver, Arg.string("player", senderName))));
         return Text.of(messages.key("social.request.notice"),
             Arg.text("message", ConfigTextDefaults.REQUEST_RECEIVED_MESSAGE.player(
                 messages, config.getRequestReceivedMessage(), senderName)),

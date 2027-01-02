@@ -47,7 +47,7 @@ class UltiSocialLanguageCatalogueTest {
             assertThat(messages.isDefined(messages.key(key), Locale.ENGLISH)).as(key).isTrue();
             assertThat(messages.isDefined(messages.key(key), Locale.SIMPLIFIED_CHINESE)).as(key).isTrue();
         });
-        assertThat(parameters(english.get("social.request.received"))).containsEntry("player", 2L);
+        assertThat(parameters(english.get("social.request.received"))).containsEntry("player", 1L);
     }
 
     /** Names of keys, tables and settings keep the old word. What players and operators read does not. */

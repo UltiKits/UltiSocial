@@ -165,13 +165,13 @@ class RequestAndMessageTest {
                 dialogs.clickName(viewer, dialogs.current(viewer).orElseThrow().buttons().getFirst());
                 steps().settle();
                 var window = dialogs.current(viewer).orElseThrow();
-                assertThat(window.body()).contains("Other", "Wants to be your friend", "60s left");
+                assertThat(window.body()).contains("Other", "Wants to be your friend", "60 s left");
                 assertThat(window.buttons()).startsWith("Deny", "Accept");
                 dialogs.clickName(viewer, accept ? "Accept" : "Deny");
                 steps().settle();
             } else {
                 steps().click("open-");
-                assertThat(steps().layout().lines()).contains("Other", "Wants to be your friend", "60s left");
+                assertThat(steps().layout().lines()).contains("Other", "Wants to be your friend", "60 s left");
                 assertThat(steps().layout().targets().stream().filter(t -> t.clickable()).map(t -> t.key().split("-")[0]))
                     .containsExactly("DENY", "ACCEPT");
                 steps().click(accept ? "ACCEPT" : "DENY");
@@ -212,7 +212,7 @@ class RequestAndMessageTest {
         request();
         NOW.addAndGet(58_000);
         command("requests Other");
-        assertThat(page()).contains("2s left");
+        assertThat(page()).contains("2 s left");
         time.advanceTicks(30);
         assertThat(dialogs.current(viewer)).as("one second too early").isPresent();
         NOW.addAndGet(2_001);
@@ -324,8 +324,11 @@ class RequestAndMessageTest {
             steps().click("pager.NEXT");
             steps().click("open-");
             steps().click("DENY");
-            assertThat(page().replace(" ", "")).contains(text(Text.of(messages.key("social.request.denied"),
-                string("player", "WWWWWWWWWWWWWWW8"))).replace(" ", ""));
+            String result = text(Text.of(messages.key("social.request.denied"), string("player", "WWWWWWWWWWWWWWW8")));
+            // Four rows of cards leave no space for the result bar. Cut in the header, it is whole on hover.
+            var shown = new ArrayList<>(steps().layout().lines());
+            steps().layout().targets().forEach(t -> shown.add(t.name()));
+            assertThat(shown).contains(result);
         }
     }
 
