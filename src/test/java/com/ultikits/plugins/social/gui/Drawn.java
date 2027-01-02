@@ -36,6 +36,7 @@ record Drawn(int height, List<String> parts, List<String> below, Choice<?> plain
                 walk(target.child(), x, y, scope, out);
             }
             case Node.Box<?> box -> walk(box.child(), x, y, scope, out);
+            case Node.Align<?> align -> walk(align.child(), x, y, scope, out);
             case Node.Label<?> label -> out.add("text %d,%d %s %06x %s".formatted(x, y, label.size(), label.color(), scope.plain(label.text())));
             case Node.Icon<?> icon -> out.add((icon.icon() instanceof UiIcon.Head ? "head" : "item") + " %d,%d".formatted(x, y));
             default -> throw new AssertionError(node);
