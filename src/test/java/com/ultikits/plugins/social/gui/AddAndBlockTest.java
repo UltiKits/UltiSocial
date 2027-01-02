@@ -277,6 +277,40 @@ class AddAndBlockTest {
     }
 
     @Test
+    void aHiddenPlayerOnTheirFirstVisitLooksLikeANameThatNeverJoined() {
+        openPick();
+        type("Nobody");
+        String nobody = page();
+        ((TypingPlayer) other).firstVisit = true;
+        viewer.hidePlayer(MockBukkit.createMockPlugin(), other);
+        openPick();
+        type("Other");
+        assertThat(page()).isEqualTo(nobody.replace("Nobody", "Other")).contains("Player Other does not exist!");
+    }
+
+    /** The menus act on a background thread. A list they left in the cache could keep a name that a rename just replaced. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void actionsFromTheMenusLeaveNoListInTheCache(boolean block) {
+        var id = viewer.getUniqueId();
+        if (block) {
+            blockRow(viewer, other);
+            assertThat(friends.block(id, other.getUniqueId(), "Other", "Other").done()).isFalse();
+            module.getDataOperator(BlacklistData.class).update("blocked_name", "Renamed", friends.menuBlocks(id).getFirst().getId());
+            assertThat(friends.getBlacklist(id)).singleElement().satisfies(row -> assertThat(row.getBlockedName()).isEqualTo("Renamed"));
+        } else {
+            befriend();
+            // Joining fills the cache on the server thread.
+            var third = TypingPlayer.join(server, "Third");
+            friends.clearCache(id);
+            assertThat(friends.requestFriend(viewer, third).done()).isTrue();
+            module.getDataOperator(com.ultikits.plugins.social.entity.FriendshipData.class)
+                .update("friend_name", "Renamed", friends.menuFriends(id).getFirst().getId());
+            assertThat(friends.getFriends(id)).singleElement().satisfies(row -> assertThat(row.getFriendName()).isEqualTo("Renamed"));
+        }
+    }
+
+    @Test
     void confirmingTwiceOrTooLateKeepsOneBlock() {
         openPick();
         steps.click("open-");
@@ -340,21 +374,31 @@ class AddAndBlockTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void aPluginThatHandlesTheCommandAlsoHandlesTheForm(boolean cancel) {
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+        "-|No confirmation that the message was sent. Check the chat.",
+        "/friend help|No confirmation that the message was sent. Check the chat.",
+        "/friend msg Other ***|Message sent to Other",
+        "/friend msg third ***|Message sent to Third"})
+    void aPluginThatHandlesTheCommandAlsoHandlesTheForm(String replacement, String shown) {
+        var third = TypingPlayer.join(server, "Third");
+        assertThat(friends.sendRequest(third, viewer)).isTrue();
+        assertThat(friends.acceptRequest(viewer, "Third")).isTrue();
         befriend();
+        chat(third);
         mute = new Mute();
-        if (!cancel) mute.replacement = "/friend msg Other ***";
+        mute.replacement = replacement;
         server.getPluginManager().registerEvents(mute, MockBukkit.createMockPlugin());
         menus.openFriends(viewer);
         steps.settle();
-        steps.click("open-");
+        steps.click("open-" + other.getUniqueId());
         steps.click("MSG");
         steps.time().advance(Duration.ofSeconds(1));
         dialogs.submit(viewer, Map.of("message", "bad word"));
         steps.settle();
         assertThat(mute.seen).containsExactly("Viewer /friend msg Other bad word");
-        assertThat(chat(other)).isEqualTo(cancel ? List.of() : List.of("[PM] Viewer \u2192 you: ***"));
-        assertThat(page()).contains(cancel ? "Not sent. Another plugin stopped the message." : "Message sent to Other");
+        var delivered = List.of("[PM] Viewer \u2192 you: ***");
+        assertThat(chat(other)).isEqualTo(shown.endsWith("Other") ? delivered : List.of());
+        assertThat(chat(third)).isEqualTo(shown.endsWith("Third") ? delivered : List.of());
+        assertThat(page()).contains(shown);
     }
 }

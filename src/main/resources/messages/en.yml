@@ -160,7 +160,7 @@ social.gui.block.ask: "Block player?"
 social.gui.block.effect.friend: "You stop being friends. Unblocking does not undo this."
 social.gui.block.effect.both: "No requests, private messages or teleports between you."
 social.gui.block.effect.rest: "Public chat and other plugins are not affected."
-social.gui.message.stopped: "Not sent. Another plugin stopped the message."
+social.gui.message.unconfirmed: "No confirmation that the message was sent. Check the chat."
 
 # Reference styles for shared labels. Override the original keys above.
 social.default.favorite.updated: "<green>Favorite status updated!"

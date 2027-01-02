@@ -18,6 +18,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - While a friend is offline, the Message button on their profile is grey and the reason is shown.
 - `/friend requests` no longer lists the requests in chat.
+- `/friend block` answers for a hidden player on their first visit as for a name that never joined, unless they are already a friend or blocked.
 - Results of an action appear in a bar of their own. The title and counts stay in the header.
 - Plain dialogs: the profile shows its buttons in two columns, and the last button of every dialog reads "Leave".
 - Remove overrides for these 3 retired keys: `social.msg.use.command`, `social.requests.header`, `social.requests.entry`. `social.gui.message` is now the label of the button that opens the message form.
@@ -30,6 +31,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - 好友列表可以添加好友：选择在线玩家或输入名字，页面显示结果或不能发送的原因。
 - 黑名单页和好友名片可以拉黑玩家，确认页会先写明后果。
 - `/friend requests` 不再在聊天栏列出请求。
+- 对第一次进服且对您隐身的玩家执行 `/friend block`，回复与从未进过服的名字相同；已是好友或已被拉黑的除外。
 - 操作结果单独显示在一条结果条里，页眉的标题和数量保留。
 - 普通对话框：好友名片的按钮排成两列，每个对话框最后一个按钮统一为「离开」。
 - 请删除以下 3 个已停用的翻译键的自定义项：`social.msg.use.command`、`social.requests.header`、`social.requests.entry`。`social.gui.message` 现在是打开私聊输入框的按钮文字。

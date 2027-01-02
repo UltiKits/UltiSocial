@@ -160,7 +160,7 @@ social.gui.block.ask: "拉黑玩家？"
 social.gui.block.effect.friend: "好友关系会同时解除，解除拉黑后不会恢复。"
 social.gui.block.effect.both: "双方不能互发好友请求和私聊，也不能互相传送。"
 social.gui.block.effect.rest: "公屏聊天和其他插件的功能不受影响。"
-social.gui.message.stopped: "消息没有发出，被其他插件拦下了。"
+social.gui.message.unconfirmed: "没有确认消息已发出，请查看聊天栏。"
 
 # Reference styles for shared labels. Override the original keys above.
 social.default.favorite.updated: "<green>已更新好友收藏状态！"

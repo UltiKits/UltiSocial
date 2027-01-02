@@ -343,6 +343,10 @@ A renamed player keeps their old name in other players' friend lists and blockli
 
 玩家改名后，再次进入本服务器之前，在其他玩家的好友列表和黑名单中仍显示旧名字，命令也只认旧名字。多台服务器共用一个数据库时，改名的玩家进入其中任何一台，存储的名字就会更新。此后在其他服务器上，`/friend msg`、`tp`、`remove`、`unblock` 只认新名字，但 `/friend list`、Tab 补全和菜单可能仍显示旧名字，直到您重新进服或用过其中一个命令（`unblock` 刷新黑名单，其余刷新好友列表）。
 
+While a player is hidden from you on their first visit to the server, you cannot block them unless they are already your friend. You get the same reply as for a name that never joined. You can block them once you can see them or after they have left.
+
+玩家第一次进服时如果对您隐身，您暂时不能拉黑对方（已是好友的除外），得到的回复与从未进过服的名字相同。看得见对方之后，或对方离开服务器之后，就可以拉黑。
+
 ## 📊 变更日志
 
 ### v5.1.0 (2027-01-01)

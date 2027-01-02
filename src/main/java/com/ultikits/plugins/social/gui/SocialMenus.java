@@ -3,6 +3,7 @@ package com.ultikits.plugins.social.gui;
 import com.ultikits.plugins.social.config.ConfigTextDefaults;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.plugins.social.service.FriendService.BlockReply;
+import com.ultikits.plugins.social.service.FriendService.MessageReply;
 import com.ultikits.plugins.social.service.FriendService.Reply;
 import com.ultikits.plugins.social.util.Presence;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -91,7 +92,7 @@ public class SocialMenus {
 
     private final Map<UUID, Visit> latest = new ConcurrentHashMap<>();
     /** Players whose form is running {@code /friend msg} right now, with the place for its answer. */
-    private final Map<UUID, AtomicReference<Reply>> sending = new ConcurrentHashMap<>();
+    private final Map<UUID, AtomicReference<MessageReply>> sending = new ConcurrentHashMap<>();
 
     public void openFriends(Player viewer) { open(viewer, owner -> load(owner, Screen.FRIENDS, 1)); }
     public void openBlacklist(Player viewer) { open(viewer, owner -> load(owner, Screen.BLOCKS, 1)); }
@@ -773,21 +774,21 @@ public class SocialMenus {
         String text = FriendService.messageBody(a.text);
         if (text.isEmpty()) return done(s.say(label("message.empty"), false));
         if (!eligible(viewer, world)) return unavailable(viewer);
-        var answer = new AtomicReference<Reply>();
+        var answer = new AtomicReference<MessageReply>();
         sending.put(viewer.getUniqueId(), answer);
         try {
             viewer.chat("/friend msg " + e.name + " " + text);
         } finally {
             sending.remove(viewer.getUniqueId());
         }
-        Reply reply = answer.get();
-        if (reply == null) reply = new Reply(false, label("message.stopped"));
-        else if (reply.done()) reply = new Reply(true, msg("social.gui.message.sent", Arg.string("player", e.name)));
-        return profileAfter(viewer, s, e, reply);
+        // Another plugin can cancel the command, answer it itself or change the receiver, and the command can fail.
+        var reply = answer.get();
+        return profileAfter(viewer, s, e, reply == null ? new Reply(false, label("message.unconfirmed"))
+            : new Reply(reply.done(), reply.done() ? msg("social.gui.message.sent", Arg.string("player", reply.receiver())) : reply.text()));
     }
 
     /** The command reports here what became of the message, for the form that ran it. */
-    public void messageAnswered(Player sender, Reply reply) {
+    public void messageAnswered(Player sender, MessageReply reply) {
         var answer = sending.get(sender.getUniqueId());
         if (answer != null) answer.set(reply);
     }

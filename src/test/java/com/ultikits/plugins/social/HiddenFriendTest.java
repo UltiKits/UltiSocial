@@ -198,15 +198,27 @@ class HiddenFriendTest {
         }
     }
 
-    @Test
-    void blockWorksDuringTheFriendsFirstVisit() {
+    @ParameterizedTest
+    @ValueSource(strings = {"stranger", "friend", "blocked"})
+    void aHiddenPlayerOnTheirFirstVisitExistsOnlyForThoseWhoKnowThem(String known) {
         var newcomer = Mockito.spy(server.addPlayer("Newcomer"));
         Mockito.doReturn(false).when(newcomer).hasPlayedBefore();
         viewer.hidePlayer(hider, newcomer);
+        if (known.equals("friend")) link(viewer, newcomer);
+        if (known.equals("blocked")) friends.addToBlacklist(viewer, newcomer, null);
         drainAll();
-        withServer("getPlayerExact", newcomer, () -> assertThat(run(viewer, "block Newcomer"))
-            .containsExactly(line(viewer, "social.player.blocked", string("player", "Newcomer"))));
-        assertThat(friends.isBlockedBy(viewer.getUniqueId(), newcomer.getUniqueId())).isTrue();
+        var player = string("player", "Newcomer");
+        // A name that never joined gets the first reply.
+        var expected = switch (known) {
+            case "friend" -> List.of(line(viewer, "social.player.blocked", player), line(viewer, "social.auto.unfriend"));
+            case "blocked" -> List.of(line(viewer, "social.already.blocked", player));
+            default -> List.of(line(viewer, "social.player.not.exist", player));
+        };
+        withServer("getPlayerExact", newcomer, () -> {
+            assertThat(run(viewer, "block Newcomer")).isEqualTo(expected);
+            assertThat(friends.menuBlocks(viewer.getUniqueId())).hasSize(known.equals("stranger") ? 0 : 1);
+            assertThat(run(witness, "block Newcomer")).containsExactly(line(witness, "social.player.blocked", player));
+        });
     }
 
     @Test

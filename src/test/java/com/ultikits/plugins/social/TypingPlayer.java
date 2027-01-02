@@ -10,6 +10,7 @@ import java.util.UUID;
 /** Runs commands sent through {@code chat} the way the real server does: after the event, unless it was cancelled. */
 public final class TypingPlayer extends PlayerMock {
     private final ServerMock server;
+    public boolean firstVisit;
 
     private TypingPlayer(ServerMock server, String name, UUID id) {
         super(server, name, id);
@@ -25,6 +26,8 @@ public final class TypingPlayer extends PlayerMock {
     }
 
     public static TypingPlayer join(ServerMock server, String name) { return join(server, name, UUID.randomUUID()); }
+
+    @Override public boolean hasPlayedBefore() { return !firstVisit && super.hasPlayedBefore(); }
 
     @Override public void chat(String message) {
         if (!message.startsWith("/")) {
