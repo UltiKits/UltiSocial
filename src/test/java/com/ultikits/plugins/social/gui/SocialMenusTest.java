@@ -326,6 +326,35 @@ class SocialMenusTest {
         }
     }
 
+    /**
+     * The framework shows a plain dialog when the finished page exceeds 262,144 bytes. That size is not public, so this
+     * limits its two sources. At the limits below the finished page has about 163,000 bytes with the stock texts, and
+     * about 215,000 with 100 more Chinese characters in every text.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "zh"})
+    void theFullestFriendListStaysWellBelowTheSizeLimit(String language) {
+        viewer.setLocale(Locale.forLanguageTag(language));
+        for (int i = 10; i < 30; i++) {
+            String name = "WWWWWWWWWWWWWW" + i;
+            var row = FriendshipData.create(viewer.getUniqueId(), server.addPlayer(name).getUniqueId(), name);
+            row.setFavorite(true);
+            row.setNickname("WWWWWWWWWWWWWWWW");
+            module.getDataOperator(FriendshipData.class).insert(row);
+        }
+        assertThat(friends.sendRequest(server.addPlayer("Request"), viewer)).isTrue();
+        try (var probe = new PanelProbe(menus, viewer, messages, false)) {
+            menus.openFriends(viewer);
+            steps().settle();
+            steps().click("pager.NEXT");
+            var keys = steps().layout().targets().stream().filter(t -> t.clickable()).map(t -> t.key()).toList();
+            assertThat(keys).filteredOn(key -> key.startsWith("open-")).hasSize(8);
+            assertThat(keys).contains("ADD", "requests", "pager.PREVIOUS", "pager.NEXT");
+            assertThat(probe.pageBytes()).isBetween(100_000, 122_880);
+            assertThat(probe.hintBytes()).isBetween(1, 3_200);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"escape","no","death","offline","permission","world","replaced"})
     void removalRequiresCurrentConsent(String reason) {

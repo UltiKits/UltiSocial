@@ -16,6 +16,7 @@ public final class PanelProbe implements AutoCloseable {
     private final Field field;
     private final UiService original;
     private volatile Drawn drawn;
+    private volatile int hintBytes, pageBytes;
 
     public PanelProbe(SocialMenus menus, Player player, Messages messages, boolean plain) {
         this.menus = menus;
@@ -50,7 +51,7 @@ public final class PanelProbe implements AutoCloseable {
                             if (option.detail() != null) checkColors(messages.render(option.detail(), player));
                         }
                     }
-                    check(layout, scope);
+                    pageBytes = check(layout, scope);
                     drawn = Drawn.of(layout, scope);
                     var oversized = TestLayout.scope(layout, player.locale(), text ->
                         // The labels of the framework's own form buttons are not ours to lengthen.
@@ -59,6 +60,8 @@ public final class PanelProbe implements AutoCloseable {
                             ? messages.render(text, player)
                             : net.kyori.adventure.text.Component.text("&n&o§mLong\n" + "W".repeat(100)));
                     var large = TestLayout.record(layout, oversized);
+                    hintBytes = large.targets().stream().filter(t -> t.hint() != null)
+                        .mapToInt(t -> t.hint().getBytes(java.nio.charset.StandardCharsets.UTF_8).length).sum();
                     assertThat(large.lines().toString()).doesNotContain("&n", "&o", "§m", "W".repeat(80));
                     assertThat(large.targets().stream().filter(t -> t.clickable()).map(t -> t.key()).toList())
                         .isEqualTo(TestLayout.record(layout, scope).targets().stream()
@@ -73,6 +76,12 @@ public final class PanelProbe implements AutoCloseable {
     /** The newest page. */
     Drawn drawn() { return drawn; }
 
+    /** Size of the newest page's drawing, before the framework turns it into text. */
+    int pageBytes() { return pageBytes; }
+
+    /** Hover text of the newest page when an administrator has made every text about 100 characters long. */
+    int hintBytes() { return hintBytes; }
+
     private static void checkColors(net.kyori.adventure.text.Component component) {
         if (component.color() != null) {
             assertThat(component.color()).as(component.toString()).isEqualTo(net.kyori.adventure.text.format.NamedTextColor.WHITE);
@@ -80,7 +89,7 @@ public final class PanelProbe implements AutoCloseable {
         component.children().forEach(PanelProbe::checkColors);
     }
 
-    static void check(Layout<?> layout, BuildScope scope) {
+    static int check(Layout<?> layout, BuildScope scope) {
         var leave = layout.parts().style(layout.theme(), LayoutPart.LEAVE, layout.partState());
         assertThat(leave.fill()).isEqualTo(0x252c41);
         assertThat(leave.textColor()).isEqualTo(0xc0c9df);
@@ -108,6 +117,7 @@ public final class PanelProbe implements AutoCloseable {
             .create().toJson(root).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
         System.out.println("Layout JSON bytes " + bytes + " " + scope.locale() + " " + scope.plain(layout.title()));
         assertThat(bytes).isBetween(2000, 120 * 1024 - 1);
+        return bytes;
     }
 
     @Override public void close() {
