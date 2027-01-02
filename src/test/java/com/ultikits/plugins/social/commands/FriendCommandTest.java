@@ -358,7 +358,7 @@ class FriendCommandTest {
         assertThat(dialogs.current(player).orElseThrow().title()).contains("Friend List");
         run(player, "blocklist");
         steps.settle();
-        assertThat(steps.layout().lines()).contains("Your blacklist is empty");
+        assertThat(steps.layout().lines()).contains("Your blocklist is empty");
     }
 
     @Test

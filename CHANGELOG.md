@@ -5,6 +5,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Changed
+
+- English text says "blocklist" everywhere. Some lines said "blacklist". Message keys, settings and stored data keep their names.
+
+### 中文
+
+- 英文界面统一使用 blocklist 一词，此前有几处写作 blacklist。消息键、配置项和已保存的数据名称不变。
+
 ## [5.1.0] - 2027-01-01
 
 Requires UltiTools-API 7.15.0 or later. To upgrade from 5.0.0, stop the server, back up your settings and data, replace the UltiSocial JAR and restart the server. Your settings and saved data need no changes. For earlier versions, read the 5.0.0 section first.

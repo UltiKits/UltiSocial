@@ -547,7 +547,7 @@ class SocialMenusTest {
             plainClick(dialogs.current(viewer).orElseThrow().buttons().getFirst());
             plainClick("Unblock");
             assertThat(friends.menuBlocks(viewer.getUniqueId())).isEmpty();
-            assertThat(dialogs.current(viewer).orElseThrow().body().toString()).contains("Your blacklist is empty");
+            assertThat(dialogs.current(viewer).orElseThrow().body().toString()).contains("Your blocklist is empty");
         }
     }
 

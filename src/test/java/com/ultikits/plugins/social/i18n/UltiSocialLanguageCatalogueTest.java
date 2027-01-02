@@ -50,6 +50,13 @@ class UltiSocialLanguageCatalogueTest {
         assertThat(parameters(english.get("social.requests.entry"))).containsEntry("player", 2L);
     }
 
+    /** Names of keys, tables and settings keep the old word. What players and operators read does not. */
+    @Test
+    void englishTextSaysBlocklistEverywhere() {
+        assertThat(entries("en").values()).noneMatch(text -> text.toLowerCase(Locale.ROOT).contains("blacklist"))
+            .anyMatch(text -> text.contains("blocklist"));
+    }
+
     @Test
     void codeAndActiveLegacyMappingsUseCatalogueKeysAndRetiredWriteBackIsOnlyDocumented() throws Exception {
         var english = entries("en");
