@@ -5,6 +5,38 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 本文件记录本项目的所有重要更改，格式基于 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)。
 
+## [Unreleased]
+
+### Added
+
+- `/friend requests` and the requests button on the friend list open a page with the received requests. Select one to accept or deny it. The chat line about a new request ends with the time left and a `[View request]` button. The stock text of `social.request.received` no longer names the command, which is now in the button's hover text (`social.request.hint`). Nothing opens by itself, and closing the window leaves the request pending.
+- Write a private message from a friend's profile. The form runs `/friend msg` as the player, so plugins that mute, filter or log that command also handle these messages.
+- Add a friend from the friend list: select an online player or type a name. The page shows the result or the reason for a refusal.
+- Block a player from the blocklist or from a friend's profile. A confirmation states the consequences first.
+
+### Changed
+
+- While a friend is offline, the Message button on their profile is grey and the reason is shown.
+- `/friend requests` no longer lists the requests in chat.
+- `/friend block` answers for a hidden player on their first visit as for a name that never joined, unless they are already a friend or blocked.
+- Results of an action appear in a bar of their own. The title and counts stay in the header.
+- Plain dialogs: the profile shows its buttons in two columns, and the last button of every dialog reads "Leave".
+- Remove overrides for these 3 retired keys: `social.msg.use.command`, `social.requests.header`, `social.requests.entry`. `social.gui.message` is now the label of the button that opens the message form.
+- English text says "blocklist" everywhere. Some lines said "blacklist". Message keys, settings and stored data keep their names.
+
+### 中文
+
+- `/friend requests` 和好友列表里的请求按钮会打开好友请求页，选择一条即可接受或拒绝。收到请求时，聊天消息末尾显示剩余时间和「查看请求」按钮。`social.request.received` 的默认文案不再写命令，命令改在按钮的悬停文字里（`social.request.hint`）。窗口不会自动弹出，关闭窗口后请求仍然有效。
+- 可以在好友名片里直接写私聊。发送时以玩家身份执行 `/friend msg`，因此能禁言、过滤或记录这条命令的插件同样有效。好友离线时按钮变灰并说明原因。
+- 好友列表可以添加好友：选择在线玩家或输入名字，页面显示结果或不能发送的原因。
+- 黑名单页和好友名片可以拉黑玩家，确认页会先写明后果。
+- `/friend requests` 不再在聊天栏列出请求。
+- 对第一次进服且对您隐身的玩家执行 `/friend block`，回复与从未进过服的名字相同；已是好友或已被拉黑的除外。
+- 操作结果单独显示在一条结果条里，页眉的标题和数量保留。
+- 普通对话框：好友名片的按钮排成两列，每个对话框最后一个按钮统一为「离开」。
+- 请删除以下 3 个已停用的翻译键的自定义项：`social.msg.use.command`、`social.requests.header`、`social.requests.entry`。`social.gui.message` 现在是打开私聊输入框的按钮文字。
+- 英文界面统一使用 blocklist 一词，此前有几处写作 blacklist。消息键、配置项和已保存的数据名称不变。
+
 ## [5.1.0] - 2027-01-01
 
 Requires UltiTools-API 7.15.0 or later. To upgrade from 5.0.0, stop the server, back up your settings and data, replace the UltiSocial JAR and restart the server. Your settings and saved data need no changes. For earlier versions, read the 5.0.0 section first.

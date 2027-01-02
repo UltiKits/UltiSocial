@@ -43,7 +43,7 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 | `/friend remove <玩家>` | 删除好友 | `ultisocial.use` |
 | `/friend tp <好友>` | 传送到好友位置 | `ultisocial.use` |
 | `/friend msg <好友> <消息>` | 向好友发送私聊 | `ultisocial.use` |
-| `/friend requests` | 查看待处理请求 | `ultisocial.use` |
+| `/friend requests` | 打开好友请求页，接受或拒绝 | `ultisocial.use` |
 | `/friend block <玩家>` | 将玩家加入黑名单 | `ultisocial.use` |
 | `/friend unblock <玩家>` | 将玩家移出黑名单 | `ultisocial.use` |
 | `/friend blocklist` | 打开黑名单 GUI | `ultisocial.use` |
@@ -54,8 +54,16 @@ UltiSocial 是一个基于 UltiTools-API 框架开发的 Minecraft 好友系统�
 ### 好友列表 (`/friend`)
 
 每页最多 8 人。安装界面资源包后，好友卡片显示头像、在线状态和收藏星标。没有资源包时使用普通对话框，操作相同。好友和黑名单的普通对话框默认用白字显示标题、详情和按钮，保留原版文字阴影。自定义好友列表标题沿用服主设置的颜色。
-选择好友查看添加时间、在线好友所在世界和游戏模式。详情页可以传送、查看私聊指引、收藏或取消收藏。删除好友需再次确认，返回时保留原页码。
+选择好友查看添加时间、在线好友所在世界和游戏模式。详情页可以传送、写私聊、收藏或取消收藏，也可以拉黑对方。好友离线时不能私聊。删除好友需再次确认，返回时保留原页码。
 有待处理的请求时，选择请求按钮查看列表。
+选择「添加好友」可以点一位在线玩家，或输入名字发送请求，规则与 `/friend add` 相同。不能发送时，页面会说明原因。
+详情页的「私聊」会以玩家身份执行 `/friend msg`，效果与手动输入相同。禁言、过滤或记录命令的插件只要能处理手动输入的 `/friend msg`，就同样能处理从页面发出的私聊。
+
+The Message button on a profile runs `/friend msg` as the player. A plugin that mutes, filters or logs the typed command does the same to messages sent from the page.
+
+### 好友请求 (`/friend requests`)
+
+收到请求时不会自动弹窗。聊天栏的消息末尾有「查看请求」按钮，点击后打开请求窗口，可以接受或拒绝。关闭窗口不会答复，请求到期后窗口自动关闭。`/friend accept` 和 `/friend deny` 照旧可用。
 
 ### 对你隐藏的好友 / Friends hidden from you
 
@@ -73,6 +81,7 @@ Blocking removes the friendship in both directions. For legacy records where bot
 
 - **独立界面**: 专属黑名单管理 GUI
 - **玩家信息**: 显示玩家头颅、拉黑时间、拉黑原因
+- **拉黑玩家**：选择「拉黑玩家」，点一位在线玩家或输入名字（离线玩家也可以）。确认页会写明后果：好友关系同时解除且不会因解除拉黑而恢复，双方不能互发好友请求和私聊，也不能互相传送
 - **解除拉黑**：打开玩家详情，核对时间和原因后选择解除拉黑。
 - **页面切换**：从黑名单返回好友列表。
 
@@ -330,9 +339,13 @@ After changing a friendship or block on another server, close and reopen the fri
 
 排队的好友传送执行时会重查数据库中的好友关系和双向黑名单。两台 Paper 共用一个 MySQL 数据库时的时序尚未真机验证；不要依赖另一台服务器上的删除好友或拉黑操作取消已经排队的传送。跨服修改关系后，请关闭并重新打开好友列表，再发起新的传送。
 
-A renamed player keeps their old name in other players' friend lists and blacklists until they join this server again. Until then, commands accept only the old name. If several servers share one database, joining any of them updates the stored name. On the other servers, `/friend msg`, `tp`, `remove` and `unblock` then accept only the new name, but `/friend list`, tab completion and the menus can keep showing the old one until you rejoin or use one of those commands (`unblock` refreshes the blacklist, the others the friend list).
+A renamed player keeps their old name in other players' friend lists and blocklists until they join this server again. Until then, commands accept only the old name. If several servers share one database, joining any of them updates the stored name. On the other servers, `/friend msg`, `tp`, `remove` and `unblock` then accept only the new name, but `/friend list`, tab completion and the menus can keep showing the old one until you rejoin or use one of those commands (`unblock` refreshes the blocklist, the others the friend list).
 
 玩家改名后，再次进入本服务器之前，在其他玩家的好友列表和黑名单中仍显示旧名字，命令也只认旧名字。多台服务器共用一个数据库时，改名的玩家进入其中任何一台，存储的名字就会更新。此后在其他服务器上，`/friend msg`、`tp`、`remove`、`unblock` 只认新名字，但 `/friend list`、Tab 补全和菜单可能仍显示旧名字，直到您重新进服或用过其中一个命令（`unblock` 刷新黑名单，其余刷新好友列表）。
+
+While a player is hidden from you on their first visit to the server, you cannot block them unless they are already your friend. You get the same reply as for a name that never joined. You can block them once you can see them or after they have left.
+
+玩家第一次进服时如果对您隐身，您暂时不能拉黑对方（已是好友的除外），得到的回复与从未进过服的名字相同。看得见对方之后，或对方离开服务器之后，就可以拉黑。
 
 ## 📊 变更日志
 

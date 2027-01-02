@@ -101,7 +101,8 @@ class SocialConfigTextTest {
         drain(receiver);
         assertThat(friends.sendRequest(sender, receiver)).isTrue();
         new MessageAssertions(messages).assertMessage(sender, messages.key("social.request.sent"), string("player", "Receiver"));
-        assertThat(receiver.nextComponentMessage()).isEqualTo(Component.text("Custom <red> Sender", NamedTextColor.LIGHT_PURPLE));
+        com.ultikits.plugins.social.RequestNotice.assertNext(messages, receiver, "Sender",
+            com.ultikits.ultitools.text.Text.literal(Component.text("Custom <red> Sender", NamedTextColor.LIGHT_PURPLE)));
         receiver.setOp(true);
         menus.openFriends(receiver);
         new DialogSteps(dialogs, new com.ultikits.ultitools.testkit.time.TestTime(server), receiver).settle();

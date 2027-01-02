@@ -24,7 +24,7 @@ class SocialTextLanguageTest {
 
     @ParameterizedTest
     @CsvSource({
-        "en, You have no friends yet. Use /friend add <player> to add one, Friend List (0/50), Blacklist Management (0), Your blacklist is empty",
+        "en, You have no friends yet. Use /friend add <player> to add one, Friend List (0/50), Blocklist Management (0), Your blocklist is empty",
         "zh, 你还没有好友，使用 /friend add <玩家> 添加好友, 好友列表 (0/50), 黑名单管理 (0), 黑名单为空"
     })
     void commandsAndBothMenusLocaliseForTheSameClient(String lang, String emptyList, String friendsTitle,

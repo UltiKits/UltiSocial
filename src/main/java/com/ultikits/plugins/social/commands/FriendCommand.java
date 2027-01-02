@@ -119,17 +119,13 @@ public class FriendCommand extends BaseCommandExecutor {
     
     @CmdMapping(format = "requests")
     public void viewRequests(@CmdSender Player player) {
-        List<FriendRequest> requests = friendService.getPendingRequests(player.getUniqueId());
-        
-        if (requests.isEmpty()) {
-            messages.send(player, messages.key("social.requests.empty"));
-            return;
-        }
-        
-        messages.send(player, messages.key("social.requests.header"));
-        for (FriendRequest request : requests) {
-            messages.send(player, messages.key("social.requests.entry"), Arg.string("player", request.getSenderName()));
-        }
+        menus.openRequests(player);
+    }
+
+    /** The button in the chat notice opens the request it belongs to. */
+    @CmdMapping(format = "requests <player>")
+    public void viewRequest(@CmdSender Player player, @CmdParam("player") String senderName) {
+        menus.openRequest(player, senderName);
     }
     
     // ==================== Teleport Commands ====================
@@ -171,49 +167,16 @@ public class FriendCommand extends BaseCommandExecutor {
     @CmdMapping(format = "msg <player> <message...>")
     public void sendMessage(@CmdSender Player sender, @CmdParam("player") String friendName, 
                            @CmdParam("message") String[] messageParts) {
-        // Check if target is friend
-        FriendshipData targetFriend = friendService.resolveFriend(sender, friendName, "social.msg.only.friend");
-        if (targetFriend == null) {
-            return;
-        }
-
-        UUID friendUuid = UUID.fromString(targetFriend.getFriendUuid());
-        if (friendService.refuseIfBlocked(sender, friendUuid, friendName)) {
-            return;
-        }
-
-        Player target = Presence.find(sender, friendUuid);
-        if (target == null) {
-            messages.send(sender, messages.key("social.friend.not.online"), Arg.string("player", friendName));
-            return;
-        }
-        
-        String message = String.join(" ", messageParts).trim();
-
-        if (message.isEmpty() || message.chars()
-                .allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))) {
-            messages.send(sender, messages.key("social.msg.empty"));
-            return;
-        }
-        
-        // The player's own words are appended after the catalogue text, never passed through it: a
-        // colour code or a placeholder-shaped token typed by a player stays exactly as typed.
-        Arg prefix = Arg.text("prefix", Text.of(messages.key("social.msg.prefix")));
-        Arg body = Arg.string("message", message);
-        messages.send(target, messages.key("social.msg.received"), prefix, body,
-            Arg.string("sender", sender.getName()));
-        messages.send(sender, messages.key("social.msg.sent"), prefix, body,
-            Arg.string("receiver", target.getName()));
+        var reply = friendService.sendPrivateMessage(sender, friendName, String.join(" ", messageParts));
+        messages.send(sender, reply.text());
+        menus.messageAnswered(sender, reply);
     }
     
     // ==================== Blacklist Commands ====================
     
     @CmdMapping(format = "block <player>")
     public void blockPlayer(@CmdSender Player player, @CmdParam("player") String targetName) {
-        OfflinePlayer cached = Bukkit.getPlayerExact(targetName);
-        if (cached == null) {
-            cached = Bukkit.getOfflinePlayerIfCached(targetName);
-        }
+        OfflinePlayer cached = friendService.knownPlayer(targetName);
         if (cached != null) {
             block(player, targetName, cached);
             return;
@@ -230,55 +193,17 @@ public class FriendCommand extends BaseCommandExecutor {
         });
     }
 
-    private void block(Player player, String targetName, OfflinePlayer offline) {
-        Player target = Bukkit.getPlayerExact(targetName);
-        if (!Presence.isOnlineFor(player, target)) {
-            // An online player on their first visit has not "played before" yet.
-            if (target == null && !offline.hasPlayedBefore()) {
-                messages.send(player, messages.key("social.player.not.exist"), Arg.string("player", targetName));
-                return;
-            }
-            
-            // Read before blocking: blocking removes the friendship (UltiKits/UltiSocial#17)
-            boolean wereFriends = friendService.areFriends(player.getUniqueId(), offline.getUniqueId());
-            // A former name can still lead to a player who is online under a new one.
-            Player renamed = Presence.find(player, offline.getUniqueId());
-            String storedName = renamed == null ? targetName : renamed.getName();
-            if (friendService.addToBlacklist(player.getUniqueId(), offline.getUniqueId(), storedName, null)) {
-                messages.send(player, messages.key("social.player.blocked"), Arg.string("player", targetName));
-                if (wereFriends) {
-                    messages.send(player, messages.key("social.auto.unfriend"));
-                }
-            } else {
-                alreadyBlocked(player, targetName, offline.getUniqueId());
-            }
+    private void block(Player player, String targetName, OfflinePlayer found) {
+        // The player with this name can have joined during the lookup.
+        Player online = Bukkit.getPlayerExact(targetName);
+        OfflinePlayer target = online == null ? found : online;
+        Text refusal = friendService.blockRefusal(player, targetName, target);
+        if (refusal != null) {
+            messages.send(player, refusal);
             return;
         }
-        
-        if (target.equals(player)) {
-            messages.send(player, messages.key("social.cannot.block.self"));
-            return;
-        }
-        
-        // Read before blocking: blocking removes the friendship, so asking afterwards always
-        // answered false and the line below never sent (UltiKits/UltiSocial#17)
-        boolean wereFriends = friendService.areFriends(player.getUniqueId(), target.getUniqueId());
-        if (friendService.addToBlacklist(player, target, null)) {
-            messages.send(player, messages.key("social.player.blocked"), Arg.string("player", targetName));
-            if (wereFriends) {
-                messages.send(player, messages.key("social.auto.unfriend"));
-            }
-        } else {
-            alreadyBlocked(player, targetName, target.getUniqueId());
-        }
-    }
-
-    /** The block stays as it is; a friendship still stored beside it ends. */
-    private void alreadyBlocked(Player player, String targetName, UUID targetUuid) {
-        messages.send(player, messages.key("social.already.blocked"), Arg.string("player", targetName));
-        if (friendService.removeFriendByUuid(player.getUniqueId(), targetUuid)) {
-            messages.send(player, messages.key("social.auto.unfriend"));
-        }
+        friendService.tellBlocked(player, friendService.block(player.getUniqueId(), target.getUniqueId(),
+            friendService.nameToBlock(player, target.getUniqueId(), targetName), targetName));
     }
     
     @CmdMapping(format = "unblock <player>")
@@ -348,6 +273,7 @@ public class FriendCommand extends BaseCommandExecutor {
                     
                 case "accept":
                 case "deny":
+                case "requests":
                     // Pending request senders
                     for (FriendRequest req : friendService.getPendingRequests(player.getUniqueId())) {
                         suggestions.add(req.getSenderName());

@@ -109,7 +109,7 @@ class SocialMenusTest {
         menus.openFriends(viewer);
         steps().settle();
         assertThat(steps().layout().lines().toString()).contains("Nice Name").doesNotContain("&n", "§m", "item.minecraft.", "block.minecraft.");
-        assertThat(steps().layout().targets()).hasSize(1);
+        assertThat(steps().layout().targets()).hasSize(2);
         steps().click("open-");
         assertThat(dialogs.current(viewer).orElseThrow().title()).contains("Nice Name");
     }
@@ -281,7 +281,7 @@ class SocialMenusTest {
         drain();
         assertThat(friends.sendRequest(requester, viewer)).isTrue();
         new MessageAssertions(messages).assertMessage(requester, messages.key("social.request.sent"), string("player", "Viewer"));
-        new MessageAssertions(messages).assertMessage(viewer, messages.key("social.request.received"), string("player", "Requester"));
+        com.ultikits.plugins.social.RequestNotice.assertNext(messages, viewer, "Requester");
     }
 
     @ParameterizedTest
@@ -308,9 +308,7 @@ class SocialMenusTest {
             }
             steps().settle();
             assertThat(steps().layout().targets().stream().filter(t -> t.clickable() && t.key().startsWith("open-"))).hasSize(8);
-            var next = steps().layout().targets().stream().filter(t -> t.clickable() && !t.key().startsWith("open-")
-                && !t.key().equals("FRIENDS") && !t.key().equals("requests")).findFirst().orElseThrow();
-            steps().click(next.key());
+            steps().click("pager.NEXT");
             String key = steps().key("open-");
             steps().click(key);
             if (blocks) assertThat(steps().layout().lines().toString()).contains("<red>reason");
@@ -325,6 +323,35 @@ class SocialMenusTest {
             }
             assertThat(steps().layout().targets().stream().filter(t -> t.clickable() && t.key().startsWith("open-"))).hasSize(8);
             assertThat(steps().layout().targets().toString()).doesNotContain(key);
+        }
+    }
+
+    /**
+     * The framework shows a plain dialog when the finished page exceeds 262,144 bytes. That size is not public, so this
+     * limits its two sources. At the limits below the finished page has about 163,000 bytes with the stock texts, and
+     * about 215,000 with 100 more Chinese characters in every text.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "zh"})
+    void theFullestFriendListStaysWellBelowTheSizeLimit(String language) {
+        viewer.setLocale(Locale.forLanguageTag(language));
+        for (int i = 10; i < 30; i++) {
+            String name = "WWWWWWWWWWWWWW" + i;
+            var row = FriendshipData.create(viewer.getUniqueId(), server.addPlayer(name).getUniqueId(), name);
+            row.setFavorite(true);
+            row.setNickname("WWWWWWWWWWWWWWWW");
+            module.getDataOperator(FriendshipData.class).insert(row);
+        }
+        assertThat(friends.sendRequest(server.addPlayer("Request"), viewer)).isTrue();
+        try (var probe = new PanelProbe(menus, viewer, messages, false)) {
+            menus.openFriends(viewer);
+            steps().settle();
+            steps().click("pager.NEXT");
+            var keys = steps().layout().targets().stream().filter(t -> t.clickable()).map(t -> t.key()).toList();
+            assertThat(keys).filteredOn(key -> key.startsWith("open-")).hasSize(8);
+            assertThat(keys).contains("ADD", "requests", "pager.PREVIOUS", "pager.NEXT");
+            assertThat(probe.pageBytes()).isBetween(100_000, 122_880);
+            assertThat(probe.hintBytes()).isBetween(1, 3_200);
         }
     }
 
@@ -364,13 +391,12 @@ class SocialMenusTest {
         drain();
         steps().click("requests");
         if (expired) {
-            assertThat(steps().layout().targets()).noneMatch(t -> "requests".equals(t.key()));
-            assertThat(viewer.nextComponentMessage()).isNull();
+            assertThat(steps().layout().lines()).contains("You have no pending friend requests");
+            assertThat(steps().layout().targets()).noneMatch(t -> t.key().startsWith("open-"));
         } else {
-            assertThat(dialogs.current(viewer)).isEmpty();
-            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.requests.header"));
-            new MessageAssertions(messages).assertMessage(viewer, messages.key("social.requests.entry"), string("player", "Requester"));
+            assertThat(steps().layout().targets().toString()).contains("Requester");
         }
+        assertThat(viewer.nextComponentMessage()).isNull();
     }
 
     @ParameterizedTest
@@ -547,7 +573,7 @@ class SocialMenusTest {
             plainClick(dialogs.current(viewer).orElseThrow().buttons().getFirst());
             plainClick("Unblock");
             assertThat(friends.menuBlocks(viewer.getUniqueId())).isEmpty();
-            assertThat(dialogs.current(viewer).orElseThrow().body().toString()).contains("Your blacklist is empty");
+            assertThat(dialogs.current(viewer).orElseThrow().body().toString()).contains("Your blocklist is empty");
         }
     }
 

@@ -1,5 +1,6 @@
 package com.ultikits.plugins.social.service;
 
+import com.ultikits.plugins.social.RequestNotice;
 import com.ultikits.plugins.social.SocialTestLog;
 import com.ultikits.plugins.social.UltiSocial;
 import com.ultikits.plugins.social.util.ConsoleText;
@@ -208,15 +209,8 @@ class FriendServiceTest {
         @Test
         @DisplayName("Should reject request if blocked")
         void rejectIfBlocked() {
-            BlacklistData blacklist = BlacklistData.builder()
-                    .playerUuid(playerUuid.toString())
-                    .blockedUuid(friendUuid.toString())
-                    .createdTime(System.currentTimeMillis())
-                    .build();
-
             // blacklist query returns that player has blocked friend
-            when(blacklistQuery.list()).thenReturn(
-                    new ArrayList<>(Collections.singletonList(blacklist)));
+            when(blacklistQuery.exists()).thenReturn(true);
 
             boolean result = service.sendRequest(player, friend);
 
@@ -283,7 +277,7 @@ class FriendServiceTest {
             assertMessage(player, "social.request.sent", Arg.string("player", "TestFriend"));
 
             // Receiver gets notification
-            assertMessage(friend, "social.request.received", Arg.string("player", "TestPlayer"));
+            RequestNotice.assertNext(messages, friend, "TestPlayer");
         }
 
         @Test
@@ -1116,6 +1110,7 @@ class FriendServiceTest {
     void expiredRequestTakesPrecedenceOverStoredBlock() throws Exception {
         assertThat(service.sendRequest(player, friend)).isTrue();
         drain(friend);
+        clearInvocations(blacklistQuery);
         when(blacklistQuery.exists()).thenReturn(true);
         setField(service, "clock", Clock.offset(CLOCK, java.time.Duration.ofSeconds(config.getRequestTimeout() + 1L)));
 
@@ -1155,13 +1150,7 @@ class FriendServiceTest {
         @Test
         @DisplayName("Should not add duplicate to blacklist")
         void noDuplicateBlacklist() {
-            BlacklistData existing = BlacklistData.builder()
-                    .playerUuid(playerUuid.toString())
-                    .blockedUuid(friendUuid.toString())
-                    .createdTime(System.currentTimeMillis())
-                    .build();
-            when(blacklistQuery.list()).thenReturn(
-                    new ArrayList<>(Collections.singletonList(existing)));
+            when(blacklistQuery.exists()).thenReturn(true);
 
             boolean result = service.addToBlacklist(player, friend, null);
 
@@ -1408,13 +1397,7 @@ class FriendServiceTest {
         @Test
         @DisplayName("addToBlacklist by UUID should reject if already blocked")
         void addToBlacklistByUuidDuplicate() {
-            BlacklistData existing = BlacklistData.builder()
-                    .playerUuid(playerUuid.toString())
-                    .blockedUuid(friendUuid.toString())
-                    .createdTime(System.currentTimeMillis())
-                    .build();
-            when(blacklistQuery.list()).thenReturn(
-                    new ArrayList<>(Collections.singletonList(existing)));
+            when(blacklistQuery.exists()).thenReturn(true);
 
             boolean result = service.addToBlacklist(
                     playerUuid, friendUuid, "TestFriend", null);
