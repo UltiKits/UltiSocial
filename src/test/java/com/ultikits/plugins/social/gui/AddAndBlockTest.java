@@ -340,7 +340,7 @@ class AddAndBlockTest {
             }
             steps.click("ADD");
             String scene = "rect 113,14 66x11 70446a";
-            assertThat(probe.drawn().parts()).contains(scene, "key 0,139 FRIENDS", "key 90,139 TYPE");
+            assertThat(probe.drawn().parts()).contains(scene, "key 0,144 FRIENDS", "key 90,144 TYPE");
             steps.click("pager.NEXT");
             assertThat(keys()).filteredOn(key -> key.startsWith("open-")).hasSize(2);
             steps.click("TYPE");

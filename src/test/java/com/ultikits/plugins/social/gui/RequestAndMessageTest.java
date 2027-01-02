@@ -163,13 +163,13 @@ class RequestAndMessageTest {
                 dialogs.clickName(viewer, dialogs.current(viewer).orElseThrow().buttons().getFirst());
                 steps().settle();
                 var window = dialogs.current(viewer).orElseThrow();
-                assertThat(window.body()).contains("Other", "Wants to be your friend", "60 s left");
+                assertThat(window.body()).contains("Other", "Wants to be your friend", "60s left");
                 assertThat(window.buttons()).startsWith("Deny", "Accept");
                 dialogs.clickName(viewer, accept ? "Accept" : "Deny");
                 steps().settle();
             } else {
                 steps().click("open-");
-                assertThat(steps().layout().lines()).contains("Other", "Wants to be your friend", "60 s left");
+                assertThat(steps().layout().lines()).contains("Other", "Wants to be your friend", "60s left");
                 assertThat(steps().layout().targets().stream().filter(t -> t.clickable()).map(t -> t.key().split("-")[0]))
                     .containsExactly("DENY", "ACCEPT");
                 steps().click(accept ? "ACCEPT" : "DENY");
@@ -210,7 +210,7 @@ class RequestAndMessageTest {
         request();
         NOW.addAndGet(58_000);
         command("requests Other");
-        assertThat(page()).contains("2 s left");
+        assertThat(page()).contains("2s left");
         time.advanceTicks(30);
         assertThat(dialogs.current(viewer)).as("one second too early").isPresent();
         NOW.addAndGet(2_001);

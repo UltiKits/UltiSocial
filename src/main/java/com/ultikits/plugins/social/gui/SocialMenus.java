@@ -330,8 +330,10 @@ public class SocialMenus {
                 p.tile(0, 33, 288, 40, CARD);
                 p.fit(8, 45, 272, panel(viewer, empty), BODY, MUTED, false);
             }
-            for (int i = 0; i < cards.size(); i++) drawCard(p, cards.get(i), i, single, s.screen);
-            footer(p, h-18, s, pending);
+            // Four rows leave no space to move the page until the heads fit the text rows, so the cards start on one.
+            boolean full = cards.size() > 6;
+            for (int i = 0; i < cards.size(); i++) drawCard(p, cards.get(i), i, single ? 33 : full ? 36 : 32, single, s.screen);
+            footer(p, full ? h-13 : h-18, s, pending);
             return p.canvas.build();
         });
     }
@@ -360,15 +362,15 @@ public class SocialMenus {
         if (narrow) pager(p, y, s.page, s.pages(), Op.PAGE);
     }
 
-    private void drawCard(CherryPanel<Action> p, Card card, int i, boolean single, Screen screen) {
+    private void drawCard(CherryPanel<Action> p, Card card, int i, int top, boolean single, Screen screen) {
         Entry e = card.entry;
         boolean blocks = screen == Screen.BLOCKS, request = screen == Screen.REQUESTS;
         int w = single ? 288 : 142, h = single ? blocks ? 40 : 47 : 24;
         var c = new CherryPanel<Action>(p.scope, w, h);
         c.tile(0, 0, w, h, request || !single && card.online ? 0x332f45 : CARD);
-        int y = single ? blocks ? 12 : 21 : 4;
+        int y = single ? h/2-4 : 4;
         int x = single ? blocks ? 32 : 38 : 27;
-        c.portrait(single ? blocks ? 13 : 17 : 10, Math.max(5, y), e.id);
+        c.portrait(single ? blocks ? 13 : 17 : 10, h/2-4, e.id);
         int width = single ? 146 : 96;
         FontSize font = single ? MEDIUM : BODY;
         if (p.scope.width(card.name, font, true) > width) font = SMALL;
@@ -386,7 +388,7 @@ public class SocialMenus {
             c.canvas.at(x, y+9, c.bounded(109, status, SMALL, color, false, false));
             if (card.online) c.rect(5, y+11, 3, 2, GREEN);
         }
-        p.canvas.at(i%2*146, single ? 33 : 32+i/2*27, target(card.name, new Action(Op.OPEN, e), c.canvas.build())
+        p.canvas.at(i%2*146, top+i/2*27, target(card.name, new Action(Op.OPEN, e), c.canvas.build())
             .key("open-" + e.key()).hint(card.hint));
     }
 

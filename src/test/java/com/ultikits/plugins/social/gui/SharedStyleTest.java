@@ -111,7 +111,7 @@ class SharedStyleTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-        "en|Other wants to be your friend (60 s left) [View request]|Open the request, or type /friend accept Other",
+        "en|Other wants to be your friend (60s left) [View request]|Open the request, or type /friend accept Other",
         "zh|Other 想和你成为好友（还剩 60 秒） [查看请求]|打开请求，也可以输入 /friend accept Other 接受"})
     void theChatLineIsShortAndTheCommandIsInTheHoverText(String language, String line, String hint) {
         viewer.setLocale(Locale.forLanguageTag(language));
@@ -192,6 +192,46 @@ class SharedStyleTest {
             // The head decides how far the framework moves the page down, and with it where the header is.
             assertThat(heads(requests)).isEqualTo(heads(list)).hasSize(count);
             if (count == 2) assertThat(list.parts()).contains(card + "332f45");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"requests,1", "requests,2", "requests,6", "requests,8", "friends,1", "friends,2", "friends,8", "blocks,1", "blocks,2", "blocks,8"})
+    void headsAreCenteredInTheirCards(String screen, int count) {
+        for (int i = 0; i < count; i++) {
+            var guest = join("Guest" + i);
+            if (screen.equals("blocks")) friends.addToBlacklist(viewer, guest, null);
+            else friends.sendRequest(guest, viewer);
+            if (screen.equals("friends")) friends.acceptRequest(viewer, guest.getName());
+        }
+        try (var probe = probe(false)) {
+            switch (screen) {
+                case "requests" -> menus.openRequests(viewer);
+                case "friends" -> menus.openFriends(viewer);
+                default -> menus.openBlacklist(viewer);
+            }
+            steps.settle();
+            int top = 0, bottom = 0, heads = 0;
+            for (String part : probe.drawn().parts()) {
+                var at = part.split("[ ,x]");
+                if (top < 0) {
+                    top = Integer.parseInt(at[2]);
+                    bottom = top + Integer.parseInt(at[4]);
+                }
+                if (part.startsWith("key ")) {
+                    // The next line is the card.
+                    if (part.endsWith(" open")) top = -1;
+                    else assertThat(Integer.parseInt(at[2])).isGreaterThanOrEqualTo(bottom);
+                }
+                if (part.startsWith("head")) {
+                    int y = Integer.parseInt(at[2]);
+                    assertThat(Math.abs(2 * (y + 8) - top - bottom)).isLessThanOrEqualTo(1);
+                    // The head is the middle eight pixels of its icon. A full page cannot move it to a text row.
+                    if (count > 6) assertThat((y + 4) % 9).isEqualTo(8);
+                    heads++;
+                }
+            }
+            assertThat(heads).isEqualTo(count);
         }
     }
 
