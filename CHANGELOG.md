@@ -10,7 +10,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `/friend requests` and the requests button on the friend list open a page with the received requests. Select one to accept or deny it. The chat line about a new request ends with the time left and a `[View request]` button. The stock text of `social.request.received` no longer names the command, which is now in the button's hover text (`social.request.hint`). Nothing opens by itself, and closing the window leaves the request pending.
-- Write a private message from a friend's profile. It follows the same rules as `/friend msg`.
+- Write a private message from a friend's profile. The form runs `/friend msg` as the player, so plugins that mute, filter or log that command also handle these messages.
+- Add a friend from the friend list: select an online player or type a name. The page shows the result or the reason for a refusal.
+- Block a player from the blocklist or from a friend's profile. A confirmation states the consequences first.
 
 ### Changed
 
@@ -24,7 +26,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### 中文
 
 - `/friend requests` 和好友列表里的请求按钮会打开好友请求页，选择一条即可接受或拒绝。收到请求时，聊天消息末尾显示剩余时间和「查看请求」按钮。`social.request.received` 的默认文案不再写命令，命令改在按钮的悬停文字里（`social.request.hint`）。窗口不会自动弹出，关闭窗口后请求仍然有效。
-- 可以在好友名片里直接写私聊，规则与 `/friend msg` 相同。好友离线时按钮变灰并说明原因。
+- 可以在好友名片里直接写私聊。发送时以玩家身份执行 `/friend msg`，因此能禁言、过滤或记录这条命令的插件同样有效。好友离线时按钮变灰并说明原因。
+- 好友列表可以添加好友：选择在线玩家或输入名字，页面显示结果或不能发送的原因。
+- 黑名单页和好友名片可以拉黑玩家，确认页会先写明后果。
 - `/friend requests` 不再在聊天栏列出请求。
 - 操作结果单独显示在一条结果条里，页眉的标题和数量保留。
 - 普通对话框：好友名片的按钮排成两列，每个对话框最后一个按钮统一为「离开」。

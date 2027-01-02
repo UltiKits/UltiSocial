@@ -1,6 +1,7 @@
 package com.ultikits.plugins.social.gui;
 
 import com.ultikits.plugins.social.RequestNotice;
+import com.ultikits.plugins.social.TypingPlayer;
 import com.ultikits.plugins.social.UltiSocial;
 import com.ultikits.plugins.social.entity.BlacklistData;
 import com.ultikits.plugins.social.entity.FriendRequest;
@@ -85,10 +86,7 @@ class RequestAndMessageTest {
     }
 
     private PlayerMock join(String name) {
-        var player = server.addPlayer(name);
-        player.setOp(true);
-        player.setLocale(Locale.US);
-        return player;
+        return TypingPlayer.join(server, name);
     }
 
     private DialogSteps steps() { return new DialogSteps(dialogs, time, viewer); }
@@ -379,7 +377,7 @@ class RequestAndMessageTest {
         // The framework turns a line break away itself. The service is the gate for everything else.
         send("hi §cred\u0007\tend\u2028next");
         var prefix = Arg.text("prefix", Text.of(messages.key("social.msg.prefix")));
-        told(other, "social.msg.received", prefix, string("sender", "Viewer"), string("message", "hi  cred end next"));
+        told(other, "social.msg.received", prefix, string("sender", "Viewer"), string("message", "hi cred end next"));
         assertThat(FriendService.messageBody("a\n[Server] b")).isEqualTo("a [Server] b");
     }
 
@@ -416,7 +414,7 @@ class RequestAndMessageTest {
         drain();
         send("secret");
         String key = switch (change) {
-            case "removed" -> "social.not.friend";
+            case "removed" -> "social.msg.only.friend";
             case "blocked" -> "social.blocked";
             default -> "social.friend.not.online";
         };

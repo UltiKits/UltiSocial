@@ -28,7 +28,7 @@ for UAT execution and issue reconciliation — the public description of these f
   UltiBackup's `/backup admin ...` has one). Every `command` row below is `player` tier.
 - **Manual**, exactly three: `detailed`, `brief`, `none`.
 - **Target**, exactly four: `player`, `console`, `both`, or `n/a`. `FriendCommand`'s class-level
-  `@CmdTarget(CmdTargetType.PLAYER)` makes every one of its 13 `@CmdMapping` sites `player` —
+  `@CmdTarget(CmdTargetType.PLAYER)` makes every one of its 14 `@CmdMapping` sites `player` —
   there is no console-usable command in this module.
 - **Permission:** the literal node string, `none`, or `n/a`. `FriendCommand` declares one
   class-level permission (`ultisocial.use`) with no `requireOp` and no per-`@CmdMapping`
@@ -74,15 +74,15 @@ command must work unmodified across all 18 repositories.
 find <repo-root>/src/main/java -path '*/gui/*' -name '*.java' -not -path '*/target/*' | wc -l
 ```
 
-**Positive control:** the line-start form returns `@CmdExecutor` = 1, `@CmdMapping` = 13,
+**Positive control:** the line-start form returns `@CmdExecutor` = 1, `@CmdMapping` = 14,
 `@EventListener` = 1 (class), `@EventHandler` = 5 (handler methods), `@Scheduled` = 1,
 `@ConditionalOnConfig` = 0, `@ConfigEntity` = 1, `@ConfigEntry` = 19, `@Table` = 2 — confirmed by
-reading `FriendCommand.java` (13 mappings) and `SocialConfig.java` (19 entries: the previous
+reading `FriendCommand.java` (14 mappings) and `SocialConfig.java` (19 entries: the previous
 17 plus two opt-in world-notification settings added for `UltiKits/UltiSocial#21`). The historical
 `notifications.friend_join_world` and two unread blacklist-message keys remain removed. The
 `find`-based GUI-source count above returns 1: `SocialMenus.java`, included in the coverage gate and covered by the GUI UAT rows.
-This document's command-row count matches the `@CmdMapping` annotation-site count exactly (13
-against 13).
+This document has 13 command rows for 14 `@CmdMapping` sites: `ultisocial.friend.requests` covers
+`requests` and `requests <player>`.
 
 **Reconciliation note — event Kind:** `SocialListener` has five `@EventHandler` methods: `updateNamesOnJoin` and `onPlayerJoin` for a join, `onPlayerQuit` and `clearCacheOnQuit` for a quit, and `onPlayerChangedWorld`. The two quit methods share the `friend-offline-notify` row. The dialog page dispatches actions to `SocialMenus`.
 The three lifecycle rows (`reload`, `removed-key-warning`, `legacy-text-defaults`) have no Bukkit
@@ -103,7 +103,7 @@ handler: module enable and reload drive them. There are seven `event` rows in to
 | ultisocial.friend.deny | Deny a pending friend request by the sender's name, removing it from the pending queue without creating a friendship. Outcome messages come from the language file (`no_pending_request`, `request_not_exist`) or `messages.request_denied` (stock text follows the recipient's language; configured overrides are preserved) | command | `/friend deny <player>` | ultisocial.use | player | player | brief | FriendCommand#denyRequest, FriendService#denyRequest |
 | ultisocial.friend.help | Print the `/friend` command usage summary, including the blocklist sub-section; fourteen lines from the language file (`help_title` through `help_blocklist`) | command | `/friend help` | ultisocial.use | player | player | none | FriendCommand#help |
 | ultisocial.friend.list | List the sender's own friends, sorted favorites-first then alphabetically, each with an online/offline indicator (offline while there is a block in either direction); every line comes from the language file | command | `/friend list` | ultisocial.use | player | player | brief | FriendCommand#listFriends, FriendService#findOnlineFriend |
-| ultisocial.friend.msg | Send a private message to an online friend; refuses a non-friend target, a friend with a block in either direction, an offline target, or an effectively-empty message (whitespace-only after trimming), checked in this order. The block refusal is `messages.blocked`; every other refusal and the private-message prefix (`[PM]` under `language: en`) come from the language file; the message itself is shown exactly as typed, without control characters and section signs. The Message form of the friend profile uses the same checks and sends up to 228 characters | command | `/friend msg <player> <message...>` | ultisocial.use | player | player | brief | FriendCommand#sendMessage, FriendService#refuseIfBlocked, FriendService#sendPrivateMessage |
+| ultisocial.friend.msg | Send a private message to an online friend; refuses a non-friend target, a friend with a block in either direction, an offline target, or an effectively-empty message (whitespace-only after trimming), checked in this order. The block refusal is `messages.blocked`; every other refusal and the private-message prefix (`[PM]` under `language: en`) come from the language file; the message itself is shown exactly as typed, without control characters and section signs. The Message form of the friend profile takes up to 228 characters and runs this command as if the player had typed it, so a plugin that cancels, changes or logs the command does the same to the form | command | `/friend msg <player> <message...>` | ultisocial.use | player | player | brief | FriendCommand#sendMessage, FriendService#sendPrivateMessage |
 | ultisocial.friend.open | Open the paginated friend list GUI (`ultisocial.gui.friend-list`) for the sender's own friends; this is the module's default (bare-argument) command | command | `/friend` (bare, no arguments) | ultisocial.use | player | player | brief | FriendCommand#openFriendList |
 | ultisocial.friend.remove | Remove an existing friendship, atomically removing BOTH sides' `FriendshipData` rows (all stored rows for the pair, including duplicates). Outcome messages come from the language file (`not_friend`) or `messages.friend_removed` (stock text follows the recipient's language; configured overrides are preserved) | command | `/friend remove <player>` | ultisocial.use | player | player | brief | FriendCommand#removeFriend, FriendService#removeFriend |
 | ultisocial.friend.requests | Open the received friend requests as cards with the sender and the seconds left. With a sender's name, which is what the `[View request]` button in chat runs, open the window for that request. The window offers Deny and Accept, checks the request again on each click, closes when the request expires and answers nothing when it is closed | command | `/friend requests [player]` | ultisocial.use | player | player | brief | FriendCommand#viewRequests, FriendCommand#viewRequest, SocialMenus#openRequests, FriendService#answerRequest |
@@ -144,8 +144,10 @@ The viewer must still be online, alive, in the same world and authorized when ac
 
 | ID | Feature | Kind | How to reach | Permission | Target | Tier | Manual | Source |
 |---|---|---|---|---|---|---|---|---|
-| ultisocial.gui.block-list | Choose a blocked player by name and block time. Read the optional reason across pages before unblocking. Back returns to the original page. The list also links to friends. | gui | `ultisocial.friend.blocklist` | n/a | n/a | player | brief | SocialMenus#openBlacklist |
-| ultisocial.gui.friend-list | Cards show framed portraits, names, pixel stars and presence. A single entry spans the panel. Details include the add date and, for visible online friends, world and mode. Write a private message to an online friend (grey with the reason while they are offline), teleport to visible online friends when enabled, change favorite status, or review the name and date before removal. Cancel is the first action. Teleport rechecks visibility, storage, both block directions and cooldown. | gui | `ultisocial.friend.open` | n/a | n/a | player | brief | SocialMenus#openFriends, SocialMenus#message, SocialMenus#teleport, SocialMenus#change |
+| ultisocial.gui.add-friend | Lists the online players the viewer can see, without friends. Select one or type a name to send a request under the rules of `/friend add`. The page shows the result. A refused name stays in the form with the reason; a hidden player gets the same reply as an offline one | gui | Add a friend on `/friend` | ultisocial.use | player | player | brief | SocialMenus#add, FriendService#requestFriend |
+| ultisocial.gui.block-player | Lists the online players the viewer can see, without blocked players. Select one or type the name of an online or known offline player. The confirmation states that a friendship ends for good, what neither player can do and what stays the same. It follows the rules of `/friend block` | gui | Block a player on `/friend blocklist`, Block on a friend's profile | ultisocial.use | player | player | brief | SocialMenus#confirmBlock, FriendService#block |
+| ultisocial.gui.block-list | Choose a blocked player by name and block time. Read the optional reason across pages before unblocking. Back returns to the original page. The list also links to friends and, with Block a player, to `ultisocial.gui.block-player`. | gui | `ultisocial.friend.blocklist` | n/a | n/a | player | brief | SocialMenus#openBlacklist |
+| ultisocial.gui.friend-list | Cards show framed portraits, names, pixel stars and presence. A single entry spans the panel. Details include the add date and, for visible online friends, world and mode. Write a private message to an online friend (grey with the reason while they are offline), teleport to visible online friends when enabled, change favorite status, or review the name and date before removal. Block a friend after a confirmation that names the consequences. Cancel is the first action. Add a friend opens `ultisocial.gui.add-friend`. Teleport rechecks visibility, storage, both block directions and cooldown. | gui | `ultisocial.friend.open` | n/a | n/a | player | brief | SocialMenus#openFriends, SocialMenus#message, SocialMenus#teleport, SocialMenus#change |
 
 Unblock and favorite clicks target the UUID of the selected entry, even when stored names match.
 

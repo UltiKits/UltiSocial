@@ -483,10 +483,7 @@ class BlockedFriendTest {
         var offline = new OfflinePlayerMock(name);
         // The background name update of a join writes the blacklist last: see awaitNameUpdates.
         blockRows.insert(BlacklistData.create(new UUID(0, 1), offline.getUniqueId(), "Before", null, 1L));
-        var player = offline.join(server);
-        player.setOp(true);
-        player.setLocale(Locale.US);
-        return player;
+        return TypingPlayer.join(server, name, offline.getUniqueId());
     }
 
     /** Lets the joins above finish updating stored names, then removes the rows that showed it. */

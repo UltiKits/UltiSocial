@@ -25,6 +25,7 @@ import net.kyori.adventure.text.event.HoverEvent;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 import java.time.Clock;
@@ -104,11 +105,16 @@ public class FriendService {
         return reply.done();
     }
 
+    /** Sends a friend request and tells the sender the result in chat. */
+    public boolean sendRequest(Player sender, Player receiver) {
+        return tell(sender, requestFriend(sender, receiver));
+    }
+
     /**
      * Send a friend request. Sending, answering and blocking exclude each other: the request window answers
      * from a background thread while commands run on the server thread.
      */
-    public synchronized boolean sendRequest(Player sender, Player receiver) {
+    public synchronized Reply requestFriend(Player sender, Player receiver) {
         UUID senderUuid = sender.getUniqueId();
         UUID receiverUuid = receiver.getUniqueId();
         
@@ -116,22 +122,19 @@ public class FriendService {
         boolean reciprocal = pendingRequests.getOrDefault(senderUuid, List.of()).stream()
             .anyMatch(req -> req.getSender().equals(receiverUuid));
         if (reciprocal ? isRequestBlocked(senderUuid, receiverUuid) : isBlocked(senderUuid, receiverUuid)) {
-            messages.send(sender, ConfigTextDefaults.BLOCKED_MESSAGE.player(
+            return new Reply(false, ConfigTextDefaults.BLOCKED_MESSAGE.player(
                 messages, config.getBlockedMessage(), receiver.getName()));
-            return false;
         }
         
         // Check if already friends
         if (areFriends(senderUuid, receiverUuid)) {
-            messages.send(sender, ConfigTextDefaults.ALREADY_FRIENDS_MESSAGE.player(
+            return new Reply(false, ConfigTextDefaults.ALREADY_FRIENDS_MESSAGE.player(
                 messages, config.getAlreadyFriendsMessage(), receiver.getName()));
-            return false;
         }
         
         // Check max friends limit
         if (getFriendCount(senderUuid) >= config.getMaxFriends()) {
-            messages.send(sender, ConfigTextDefaults.MAX_FRIENDS_MESSAGE.text(messages, config.getMaxFriendsMessage()));
-            return false;
+            return new Reply(false, ConfigTextDefaults.MAX_FRIENDS_MESSAGE.text(messages, config.getMaxFriendsMessage()));
         }
         
         long now = clock.millis();
@@ -142,8 +145,7 @@ public class FriendService {
         requests.removeIf(req -> req.getSender().equals(senderUuid) && req.isExpired(timeout, now));
         for (FriendRequest req : requests) {
             if (req.getSender().equals(senderUuid)) {
-                messages.send(sender, messages.key("social.already.sent.request"), Arg.string("player", receiver.getName()));
-                return false;
+                return new Reply(false, Text.of(messages.key("social.already.sent.request"), Arg.string("player", receiver.getName())));
             }
         }
         
@@ -153,7 +155,7 @@ public class FriendService {
             senderRequests.removeIf(req -> req.getSender().equals(receiverUuid) && req.isExpired(timeout, now));
             for (FriendRequest req : senderRequests) {
                 if (req.getSender().equals(receiverUuid)) {
-                    return tell(sender, acceptValidRequest(sender, receiver, receiver.getName(), senderRequests, req, now));
+                    return acceptValidRequest(sender, receiver, receiver.getName(), senderRequests, req, now);
                 }
             }
         }
@@ -161,12 +163,10 @@ public class FriendService {
         // Add request
         requests.add(FriendRequest.create(senderUuid, sender.getName(), receiverUuid, now));
         
-        messages.send(sender, ConfigTextDefaults.REQUEST_SENT_MESSAGE.player(
-            messages, config.getRequestSentMessage(), receiver.getName()));
-        
         messages.send(receiver, requestNotice(receiver, sender.getName(), timeout));
         
-        return true;
+        return new Reply(true, ConfigTextDefaults.REQUEST_SENT_MESSAGE.player(
+            messages, config.getRequestSentMessage(), receiver.getName()));
     }
 
     /** One chat line: who asks, how long the request stays and a button that opens it. */
@@ -376,11 +376,21 @@ public class FriendService {
         return body.chars().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c)) ? "" : body;
     }
 
-    /** Sends a private message. The caller has already checked the friendship and both block directions. */
-    public Reply sendPrivateMessage(Player sender, UUID friendUuid, String friendName, String typed) {
+    /** Sends a private message to the friend with this name, after checking the friendship and both block directions. */
+    public Reply sendPrivateMessage(Player sender, String friendName, String typed) {
+        var player = Arg.string("player", friendName);
+        var matches = matchingFriends(reloadFriends(sender.getUniqueId()), friendName);
+        if (matches.size() != 1) {
+            return new Reply(false, Text.of(messages.key(matches.isEmpty()
+                ? "social.msg.only.friend" : "social.name.ambiguous"), player));
+        }
+        UUID friendUuid = UUID.fromString(matches.getFirst().getFriendUuid());
+        if (isCurrentlyBlocked(sender.getUniqueId(), friendUuid)) {
+            return new Reply(false, ConfigTextDefaults.BLOCKED_MESSAGE.player(messages, config.getBlockedMessage(), friendName));
+        }
         Player target = Presence.find(sender, friendUuid);
         if (target == null) {
-            return new Reply(false, Text.of(messages.key("social.friend.not.online"), Arg.string("player", friendName)));
+            return new Reply(false, Text.of(messages.key("social.friend.not.online"), player));
         }
         String message = messageBody(typed);
         if (message.isEmpty()) {
@@ -759,6 +769,48 @@ public class FriendService {
         return true;
     }
     
+    /** @param unfriended whether a friendship ended, also one that was still stored beside an older block */
+    public record BlockReply(boolean done, Text text, boolean unfriended) {}
+
+    /** The player with this name if the server can tell without a lookup, or {@code null}. Server thread. */
+    public OfflinePlayer knownPlayer(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        return online == null ? Bukkit.getOfflinePlayerIfCached(name) : online;
+    }
+
+    /** Why this player cannot be blocked at all, or {@code null}. Server thread. */
+    public Text blockRefusal(Player player, String name, OfflinePlayer found) {
+        if (found.getUniqueId().equals(player.getUniqueId())) {
+            return Text.of(messages.key("social.cannot.block.self"));
+        }
+        // An online player on their first visit has not "played before" yet.
+        return Bukkit.getPlayer(found.getUniqueId()) == null && !found.hasPlayedBefore()
+            ? Text.of(messages.key("social.player.not.exist"), Arg.string("player", name)) : null;
+    }
+
+    /** The name to store: a former name can lead to a player who is online under a new one. Server thread. */
+    public String nameToBlock(Player player, UUID blocked, String name) {
+        Player online = Presence.find(player, blocked);
+        return online == null ? name : online.getName();
+    }
+
+    /** Blocks a player. An existing block stays as it is, but a friendship still stored beside it ends. */
+    public synchronized BlockReply block(UUID blocker, UUID blocked, String storedName, String shownName) {
+        // Read before blocking: blocking removes the friendship (UltiKits/UltiSocial#17)
+        boolean wereFriends = areFriends(blocker, blocked);
+        boolean done = addToBlacklist(blocker, blocked, storedName, null);
+        return new BlockReply(done, Text.of(messages.key(done ? "social.player.blocked" : "social.already.blocked"),
+            Arg.string("player", shownName)), done ? wereFriends : removeFriendByUuid(blocker, blocked));
+    }
+
+    /** Tells the player in chat how blocking ended. */
+    public void tellBlocked(Player player, BlockReply reply) {
+        messages.send(player, reply.text());
+        if (reply.unfriended()) {
+            messages.send(player, messages.key("social.auto.unfriend"));
+        }
+    }
+
     /**
      * Remove a player from blacklist.
      *

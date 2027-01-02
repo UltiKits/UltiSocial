@@ -1,5 +1,6 @@
 package com.ultikits.plugins.social.gui;
 
+import com.ultikits.plugins.social.TypingPlayer;
 import com.ultikits.plugins.social.UltiSocial;
 import com.ultikits.plugins.social.service.FriendService;
 import com.ultikits.ultitools.annotations.Autowired;
@@ -52,10 +53,7 @@ class SharedStyleTest {
     }
 
     private PlayerMock join(String name) {
-        var player = server.addPlayer(name);
-        player.setOp(true);
-        player.setLocale(Locale.US);
-        return player;
+        return TypingPlayer.join(server, name);
     }
 
     private void befriend(PlayerMock friend) {
@@ -169,7 +167,7 @@ class SharedStyleTest {
             steps.settle();
             var shown = dialogs.current(viewer).orElseThrow();
             assertThat(shown.body()).hasSize(3).contains("● Online · World: world · Mode: Survival", "Message sent to Other");
-            assertThat(shown.buttons()).containsExactly("Back", "Favorite", "Message", "Remove friend", "Teleport", "Leave");
+            assertThat(shown.buttons()).containsExactly("Back", "Favorite", "Message", "Remove friend", "Teleport", "Block", "Leave");
             var page = probe.drawn().plain();
             int rows = Math.ceilDiv(page.options().size(), page.columns());
             assertThat(shown.body().size() * 27 + rows * 22).isLessThanOrEqualTo(174);

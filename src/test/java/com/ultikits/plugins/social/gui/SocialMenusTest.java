@@ -109,7 +109,7 @@ class SocialMenusTest {
         menus.openFriends(viewer);
         steps().settle();
         assertThat(steps().layout().lines().toString()).contains("Nice Name").doesNotContain("&n", "§m", "item.minecraft.", "block.minecraft.");
-        assertThat(steps().layout().targets()).hasSize(1);
+        assertThat(steps().layout().targets()).hasSize(2);
         steps().click("open-");
         assertThat(dialogs.current(viewer).orElseThrow().title()).contains("Nice Name");
     }
@@ -308,9 +308,7 @@ class SocialMenusTest {
             }
             steps().settle();
             assertThat(steps().layout().targets().stream().filter(t -> t.clickable() && t.key().startsWith("open-"))).hasSize(8);
-            var next = steps().layout().targets().stream().filter(t -> t.clickable() && !t.key().startsWith("open-")
-                && !t.key().equals("FRIENDS") && !t.key().equals("requests")).findFirst().orElseThrow();
-            steps().click(next.key());
+            steps().click("pager.NEXT");
             String key = steps().key("open-");
             steps().click(key);
             if (blocks) assertThat(steps().layout().lines().toString()).contains("<red>reason");
